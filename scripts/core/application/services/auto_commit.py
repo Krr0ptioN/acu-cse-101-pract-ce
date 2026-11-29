@@ -79,22 +79,21 @@ class AutoCommitDaemon:
             self.output(message)
 
     def _ensure_branch_is_workspace(self, verbose: bool = False) -> str:
-        branch = self.git.current_branch(self.repo_dir)
-        if branch == "main":
-            result = self.git.run(["checkout", "workspace"], self.repo_dir)
-            if result.returncode:
-                self.git.run(["checkout", "-b", "workspace"], self.repo_dir)
-            branch = "workspace"
-
+        selection = self.workspace.switch_to_workspace(self.repo_dir)
+        if selection.switched:
             self.log(
                 "Switched from 'main' to 'workspace' branch to keep main clean.",
                 verbose
             )
-        return branch
+        return selection.branch
 
     def commit_changes(self, changed_lines: list[str], verbose: bool = False) -> bool:
         try:
             branch = self._ensure_branch_is_workspace(verbose)
+        except (OSError, RuntimeError):
+            return False
+
+        try:
             self._stage_exercises()
             summary = self._summarize_changed_files(changed_lines)
             message = self._auto_commit_message(summary)

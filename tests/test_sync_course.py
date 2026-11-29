@@ -188,6 +188,37 @@ def test_auto_commit_daemon_commits_and_pushes_to_origin(repos):
     assert git(fork, "show", "workspace:exercises/week_01/practice.py") == "print('auto saved work')"
 
 
+def test_auto_commit_switches_main_to_workspace_before_saving(repos):
+    _course, student, _fork = repos
+    answer = student / "exercises/week_01/practice.py"
+    answer.write_text("print('saved on workspace')\n")
+    daemon = AutoCommitDaemon(student, output=lambda _message: None)
+
+    assert daemon.commit_changes(daemon.changed_files())
+    assert git(student, "branch", "--show-current") == "workspace"
+    assert git(student, "show", "HEAD:exercises/week_01/practice.py") == "print('saved on workspace')"
+
+
+def test_auto_commit_does_not_save_on_main_when_workspace_switch_fails(repos):
+    _course, student, _fork = repos
+    answer = student / "exercises/week_01/practice.py"
+    answer.write_text("print('keep this uncommitted')\n")
+    before = git(student, "rev-parse", "HEAD")
+
+    class UnavailableWorkspace:
+        def switch_to_workspace(self, _repo_dir):
+            raise RuntimeError("Unable to open the student workspace.")
+
+    daemon = AutoCommitDaemon(
+        student, workspace=UnavailableWorkspace(), output=lambda _message: None
+    )
+
+    assert not daemon.commit_changes(daemon.changed_files())
+    assert git(student, "branch", "--show-current") == "main"
+    assert git(student, "rev-parse", "HEAD") == before
+    assert answer.read_text() == "print('keep this uncommitted')\n"
+
+
 def test_sync_recovers_when_scripts_have_local_changes(repos):
     course, student, _ = repos
     script_in_course = course / "scripts/enable_fork_sync.py"

@@ -13,6 +13,7 @@ from wireup import injectable
 from .ports import (
     LocalGitRepositoryPort,
     StudentWorkspacePort,
+    WorkspaceBranchSelection,
     WorkspaceLockFactoryPort,
 )
 
@@ -111,7 +112,7 @@ class StudentWorkspace:
         """Validate/configure workspace state and return branch plus save status."""
         self.ensure_identity(repo_dir)
         self._ensure_remote(repo_dir, "upstream", upstream_url)
-        branch = self.switch_to_workspace(repo_dir)
+        branch = self.switch_to_workspace(repo_dir).branch
         saved = self.save_exercises(repo_dir, "Auto-save before course sync")
         return branch, saved
 
@@ -122,10 +123,10 @@ class StudentWorkspace:
         elif current.stdout.strip() != url:
             self.git.checked(["remote", "set-url", name, url], repo_dir)
 
-    def switch_to_workspace(self, repo_dir: str | Path) -> str:
+    def switch_to_workspace(self, repo_dir: str | Path) -> WorkspaceBranchSelection:
         current = self.git.current_branch(repo_dir)
         if current != "main":
-            return current
+            return WorkspaceBranchSelection(current, switched=False)
         result = self.git.run(["checkout", self.work_branch], repo_dir)
         if result.returncode:
             result = self.git.run(["checkout", "-b", self.work_branch], repo_dir)
@@ -133,7 +134,7 @@ class StudentWorkspace:
             raise RuntimeError(
                 result.stderr.strip() or "Unable to open the student workspace."
             )
-        return self.work_branch
+        return WorkspaceBranchSelection(self.work_branch, switched=True)
 
     def save_exercises(self, repo_dir: str | Path, message: str) -> bool:
         self.git.checked(["add", "exercises/"], repo_dir)

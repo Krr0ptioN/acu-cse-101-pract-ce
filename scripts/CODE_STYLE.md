@@ -43,6 +43,8 @@ def commit_changes(self, changed_lines: list[str], verbose: bool = False) -> boo
 
 - Application code should not execute `subprocess`, invoke `git` directly, or issue HTTP
   requests. It should use the injected integration ports.
+- Keep student branch selection and switching in `StudentWorkspace`; automation workflows
+  should request the selected workspace branch instead of checking Git state themselves.
 - Git/GitHub adapters may contain command details, but multi-step procedures should be
   grouped behind methods or command objects named after the operation they perform.
 - Do not let GitHub adapters depend on Git adapters. Keep their transports independent.
