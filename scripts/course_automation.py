@@ -6,16 +6,38 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 try:
     from .core.application.config import COURSE_REPOSITORY
+    from .core.application.preflight import (
+        EnvironmentGuard,
+        GitHubAuthenticationGuard,
+        GitHubAuthenticationRequired,
+    )
     from .core.application.services.course_automation import CourseAutomationService
     from .core.setup import setup_container
 except ImportError:  # Direct execution from GitHub Actions.
     from core.application.config import COURSE_REPOSITORY
+    from core.application.preflight import (
+        EnvironmentGuard,
+        GitHubAuthenticationGuard,
+        GitHubAuthenticationRequired,
+    )
     from core.application.services.course_automation import CourseAutomationService
     from core.setup import setup_container
+
+
+def load_pull_request_event(repository: str) -> dict:
+    if repository.lower() != COURSE_REPOSITORY.lower():
+        raise RuntimeError("Submission routing runs only in the course repository.")
+    event_path = EnvironmentGuard().require("GITHUB_EVENT_PATH")["GITHUB_EVENT_PATH"]
+    event = json.loads(Path(event_path).read_text())
+    pull_request = event.get("pull_request") if isinstance(event, dict) else None
+    if not isinstance(pull_request, dict):
+        raise TypeError("GitHub event does not contain pull request metadata.")
+    return pull_request
 
 
 def main() -> int:
@@ -25,8 +47,15 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_dir = Path(__file__).resolve().parent.parent
-    event_path = os.environ.get("GITHUB_EVENT_PATH")
     is_pull_request_event = os.environ.get("GITHUB_EVENT_NAME") == "pull_request_target"
+    pull_request = {}
+    if is_pull_request_event:
+        try:
+            pull_request = load_pull_request_event(args.repository)
+        except (OSError, json.JSONDecodeError, RuntimeError, TypeError) as error:
+            print(f"Pull request event preflight failed: {error}", file=sys.stderr)
+            return 1
+
     fork_token = None if is_pull_request_event else os.environ.get("COURSE_SYNC_TOKEN")
     if not is_pull_request_event and args.repository.lower() != COURSE_REPOSITORY.lower():
         fork_token = None
@@ -37,12 +66,16 @@ def main() -> int:
         course_sync_token=fork_token,
         branches_only=args.branches_only,
     ) as container:
+        try:
+            container.get(GitHubAuthenticationGuard).require(
+                "GitHub authentication is required for course automation."
+            )
+        except GitHubAuthenticationRequired as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
         service = container.get(CourseAutomationService)
         if is_pull_request_event:
-            if args.repository.lower() != COURSE_REPOSITORY.lower():
-                raise RuntimeError("Submission routing runs only in the course repository.")
-            event = json.loads(Path(event_path).read_text())
-            service.route_event(args.repository, event["pull_request"])
+            service.route_event(args.repository, pull_request)
             return 0
 
         results = service.synchronize(args.repository)

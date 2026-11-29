@@ -59,6 +59,11 @@ def commit_changes(self, changed_lines: list[str], verbose: bool = False) -> boo
 - Keep runtime values explicit in Wireup config; do not hide them in global mutable state.
 - Annotate `@contextmanager` functions with `Generator[YieldType, SendType, ReturnType]`
   so modern type checkers recognize the generator context-manager protocol.
+- Put reusable startup checks in focused guards and run them before test runners, Git
+  commands, API calls, or other workflow side effects. Use injected guards for service
+  workflows and environment decorators for CLI prerequisites.
+- Use Wireup's `wrap_with_dependencies` only at functions called through a Wireup
+  injection site; direct service method calls should receive guards through constructors.
 
 ## Behavior and verification
 

@@ -13,6 +13,10 @@ class GitHubRequestError(RuntimeError):
         self.status_code = status_code
 
 
+class GitHubAuthenticationPort(Protocol):
+    def auth_token(self) -> str | None: ...
+
+
 class StudentBranchRepositoryPort(Protocol):
     def branch_reference(self, repository: str, branch: str): ...
 

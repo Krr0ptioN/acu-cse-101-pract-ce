@@ -23,6 +23,7 @@ from ...integrations.github.ports import (
 )
 from ...integrations.github.repository_metadata import GitHubRepositoryMetadata
 from ...integrations.process.ports import ChallengeTestPort
+from ..preflight import GitHubAuthenticationGuard
 
 
 class ExerciseCatalog:
@@ -279,12 +280,18 @@ class SubmissionWorkflow:
     """Coordinate week selection, challenge tests, and submission as a facade."""
 
     def __init__(self, repo_dir: Annotated[Path, Inject(config="repo_dir")], *, service: SubmissionService,
-                 test_runner: ChallengeTestPort):
+                 test_runner: ChallengeTestPort, auth_guard: GitHubAuthenticationGuard):
         self.repo_dir = Path(repo_dir)
         self.service = service
         self.test_runner = test_runner
+        self.auth_guard = auth_guard
 
     def run(self, week: str, *, test_only: bool = False) -> bool:
+        if not test_only:
+            self.auth_guard.require(
+                "GitHub authentication is required to submit. "
+                "Login with `gh auth login` or export GH_TOKEN."
+            )
         if not self.test_runner.run(self.repo_dir, week):
             return False
         if not test_only:

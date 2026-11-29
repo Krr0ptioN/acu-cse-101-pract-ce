@@ -1,6 +1,7 @@
 """Focused application services for course automation use cases."""
 
 
+from ..preflight import GitHubAuthenticationGuard
 from .auto_commit import AutoCommitDaemon
 from .course_automation import CourseAutomationService
 from .course_sync import CourseSyncService
@@ -14,6 +15,7 @@ __all__ = [
    "CourseAutomationService",
    "CourseSyncService",
    "ForkWorkflowInstaller",
+   "GitHubAuthenticationGuard",
    "GradingContextResolver",
    "PullRequestReviewService",
    "SubmissionService",

@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from scripts.core.application.config import COURSE_REPOSITORY
 from scripts.core.application.services.fork_workflow import ForkWorkflowInstaller
 
@@ -52,11 +54,17 @@ class FakeSynchronizer:
         self.calls.append(args)
 
 
+class Authenticated:
+    def require(self, _message):
+        return None
+
+
 def test_initial_sync_updates_branches_then_enables_schedule(tmp_path):
     api = FakeGitHub()
     sync = FakeSynchronizer()
     installer = ForkWorkflowInstaller(
-        tmp_path, api, git=FakeGit("https://github.com/ada/course.git"), synchronizer=sync
+        tmp_path, api, git=FakeGit("https://github.com/ada/course.git"), synchronizer=sync,
+        auth_guard=Authenticated(),
     )
 
     installer.install()
@@ -87,6 +95,26 @@ def test_local_remotes_do_not_call_github_api(tmp_path):
 
     installer = ForkWorkflowInstaller(
         tmp_path, NeverCallGitHub(), git=FakeGit("/tmp/fork.git"),
-        synchronizer=UnusedSynchronizer(),
+        synchronizer=UnusedSynchronizer(), auth_guard=Authenticated(),
     )
     installer.install()
+
+
+def test_fork_installation_requires_authentication_before_github_api(tmp_path):
+    api = FakeGitHub()
+    sync = FakeSynchronizer()
+
+    class Unauthenticated:
+        def require(self, message):
+            raise RuntimeError(message)
+
+    installer = ForkWorkflowInstaller(
+        tmp_path, api, git=FakeGit("https://github.com/ada/course.git"),
+        synchronizer=sync, auth_guard=Unauthenticated(),
+    )
+
+    with pytest.raises(RuntimeError, match="authentication is required"):
+        installer.install()
+
+    assert api.calls == []
+    assert sync.calls == []

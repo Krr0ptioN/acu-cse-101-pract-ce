@@ -32,7 +32,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pull-request-number || github.event.pull_request.number }}
-        run: python3 scripts/grading_context.py
+        # This workflow checks out trusted main, which can lag while validating a PR.
+        # Remove the legacy fallback once grading.py is present on the default branch.
+        run: |
+          if [ -f scripts/grading.py ]; then
+            python3 scripts/grading.py resolve
+          else
+            python3 scripts/grading_context.py
+          fi
       - name: Checkout student exercise snapshot
         uses: actions/checkout@v4
         with:
@@ -45,7 +52,13 @@ jobs:
       - name: Prepare student exercises with course tests
         env:
           HEAD_REF: ${{ steps.submission.outputs.head_ref }}
-        run: python3 scripts/prepare_grading.py
+        # Keep the trusted-main checkout usable until the unified CLI lands there.
+        run: |
+          if [ -f scripts/grading.py ]; then
+            python3 scripts/grading.py prepare
+          else
+            python3 scripts/prepare_grading.py
+          fi
       - name: Run bundled TA review action
         uses: ./.github/actions/ta-review
         with:

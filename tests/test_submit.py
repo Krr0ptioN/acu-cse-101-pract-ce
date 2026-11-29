@@ -13,6 +13,7 @@ from scripts.core.application.services.submission import (
     ExerciseCatalog,
     InteractiveWeekSelection,
     SubmissionService,
+    SubmissionWorkflow,
 )
 from scripts.core.integrations.git.repository import (
     GitCommandRunner,
@@ -135,6 +136,54 @@ def test_failed_submission_does_not_create_pr_and_restores_workspace(repos):
     with pytest.raises(RuntimeError, match="API unavailable"):
         service.submit("week_01")
     assert git(student, "branch", "--show-current") == "workspace"
+
+
+def test_submission_authentication_guard_runs_before_challenge_tests(tmp_path):
+    events = []
+
+    class Guard:
+        def require(self, _message):
+            events.append("preflight")
+
+    class TestRunner:
+        def run(self, _repo_dir, _week):
+            events.append("tests")
+            return True
+
+    class Service:
+        def submit(self, _week):
+            events.append("submit")
+
+    workflow = SubmissionWorkflow(
+        tmp_path, service=Service(), test_runner=TestRunner(), auth_guard=Guard()
+    )
+
+    assert workflow.run("week_01")
+    assert events == ["preflight", "tests", "submit"]
+
+
+def test_test_only_submission_skips_github_authentication(tmp_path):
+    events = []
+
+    class Guard:
+        def require(self, _message):
+            raise AssertionError("Test-only mode does not need GitHub authentication")
+
+    class TestRunner:
+        def run(self, _repo_dir, _week):
+            events.append("tests")
+            return True
+
+    class Service:
+        def submit(self, _week):
+            raise AssertionError("Test-only mode does not submit")
+
+    workflow = SubmissionWorkflow(
+        tmp_path, service=Service(), test_runner=TestRunner(), auth_guard=Guard()
+    )
+
+    assert workflow.run("week_01", test_only=True)
+    assert events == ["tests"]
 
 
 def test_week_catalog_detects_file_and_modified_week(tmp_path):

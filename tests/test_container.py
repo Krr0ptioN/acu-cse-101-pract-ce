@@ -1,5 +1,6 @@
 """Wireup composes workflow services from the GitHub and Git adapters."""
 
+from scripts.core.application.preflight import GitHubAuthenticationGuard
 from scripts.core.application.services.auto_commit import AutoCommitDaemon
 from scripts.core.application.services.course_automation import CourseAutomationService
 from scripts.core.application.services.course_sync import CourseSyncService
@@ -46,6 +47,7 @@ def test_wireup_resolves_workflows_and_shares_github_adapters(tmp_path):
         assert course_automation.api is github
         assert course_automation.fork_api.runner.token == "fork-token"
         assert review.api is github
+        assert submission.auth_guard is container.get(GitHubAuthenticationGuard)
         assert github.runner.token == "course-token"
 
 

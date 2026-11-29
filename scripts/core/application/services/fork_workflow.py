@@ -11,6 +11,7 @@ from wireup import Inject, injectable
 from ...application.config import COURSE_REPOSITORY
 from ...integrations.git.ports import ForkBranchSyncPort, LocalGitRepositoryPort
 from ...integrations.github.ports import ForkWorkflowRepositoryPort
+from ..preflight import GitHubAuthenticationGuard
 
 
 @injectable
@@ -24,12 +25,14 @@ class ForkWorkflowInstaller:
         *,
         git: LocalGitRepositoryPort,
         synchronizer: ForkBranchSyncPort,
+        auth_guard: GitHubAuthenticationGuard,
         course: str = COURSE_REPOSITORY,
     ):
         self.repo_dir = Path(repo_dir)
         self.github = github
         self.git = git
         self.synchronizer = synchronizer
+        self.auth_guard = auth_guard
         self.course = course
 
     def install(self) -> None:
@@ -43,6 +46,9 @@ class ForkWorkflowInstaller:
         if slug.lower() == self.course.lower():
             return
 
+        self.auth_guard.require(
+            "GitHub authentication is required to enable scheduled course sync."
+        )
         metadata = self.github.repository(slug)
         if metadata.get("parent", {}).get("full_name", "").lower() != self.course.lower():
             raise RuntimeError("Scheduled sync requires a direct fork of the course repository.")

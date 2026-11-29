@@ -14,6 +14,7 @@ from scripts.core.integrations.git.branch_synchronizer import ForkBranchSynchron
 from scripts.core.integrations.git.course_sync_repository import CourseSyncRepository
 from scripts.core.integrations.git.repository import GitCommandRunner, StudentWorkspace
 from scripts.core.integrations.github.ports import GitHubRequestError
+from scripts.course_automation import load_pull_request_event
 
 
 @pytest.fixture
@@ -226,3 +227,27 @@ def test_course_provisions_branches_without_student_fork_secrets():
     result = service.synchronize("teacher/course")
     assert api.refs["ada"] == "course-sha"
     assert "automatic updates run in the fork's own workflow" in result[0][1]
+
+
+def test_pull_request_event_preflight_checks_target_before_reading_event(monkeypatch):
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+
+    with pytest.raises(RuntimeError, match="only in the course repository"):
+        load_pull_request_event("student/course")
+
+
+def test_pull_request_event_preflight_requires_payload_file(monkeypatch):
+    from scripts.core.application.preflight import EnvironmentPreflightError
+
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+
+    with pytest.raises(EnvironmentPreflightError, match="GITHUB_EVENT_PATH"):
+        load_pull_request_event("Krr0ptioN/acu-cse-101-pract-ce")
+
+
+def test_pull_request_event_preflight_loads_pull_request_metadata(tmp_path, monkeypatch):
+    event_path = tmp_path / "event.json"
+    event_path.write_text('{"pull_request": {"number": 7}}')
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+
+    assert load_pull_request_event("krr0ption/acu-cse-101-pract-ce") == {"number": 7}

@@ -31,6 +31,7 @@ from .commands import (
 from .ports import (
     CourseAutomationRepositoryPort,
     ForkWorkflowRepositoryPort,
+    GitHubAuthenticationPort,
     GitHubRequestError,
     GradingRepositoryPort,
     PullRequestFilesRepositoryPort,
@@ -174,6 +175,13 @@ def provide_submission_catalog_repository(
 def provide_submission_repository(
     repository: GitHubRepository,
 ) -> SubmissionRepositoryPort:
+    return repository
+
+
+@injectable
+def provide_github_authentication_port(
+    repository: GitHubRepository,
+) -> GitHubAuthenticationPort:
     return repository
 
 

@@ -9,6 +9,10 @@ import sys
 
 try:
     from .core.application.config import COURSE_REPOSITORY
+    from .core.application.preflight import (
+        GitHubAuthenticationGuard,
+        GitHubAuthenticationRequired,
+    )
     from .core.application.services.review import (
         DEFAULT_COMMENT,
         PullRequestReviewService,
@@ -16,6 +20,10 @@ try:
     from .core.setup import setup_container, setup_github
 except ImportError:  # Direct execution by course staff.
     from core.application.config import COURSE_REPOSITORY
+    from core.application.preflight import (
+        GitHubAuthenticationGuard,
+        GitHubAuthenticationRequired,
+    )
     from core.application.services.review import (
         DEFAULT_COMMENT,
     )
@@ -36,12 +44,15 @@ def main() -> int:
         pull_request_repository=args.repo,
         review_comment=args.comment,
     ) as container:
+        try:
+            container.get(GitHubAuthenticationGuard).require(
+                "GitHub token required. Login with 'gh auth login' or export GH_TOKEN."
+            )
+        except GitHubAuthenticationRequired as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
         service = container.get(PullRequestReviewService)
         api = setup_github(container)
-        token = api.auth_token()
-        if not token:
-            print("Error: GitHub token required. Login with 'gh auth login' or export GH_TOKEN.", file=sys.stderr)
-            return 1
         if args.pr:
             pull_requests = [api.pull_request(args.repo, args.pr)]
         else:
