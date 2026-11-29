@@ -14,6 +14,7 @@ try:
         InteractiveWeekSelection,
         NonInteractiveWeekSelection,
         SubmissionWorkflow,
+        WeekSelectionStrategy,
     )
     from .core.setup import setup_container
 except ImportError:  # Direct execution from a Codespace task.
@@ -23,8 +24,20 @@ except ImportError:  # Direct execution from a Codespace task.
         InteractiveWeekSelection,
         NonInteractiveWeekSelection,
         SubmissionWorkflow,
+        WeekSelectionStrategy,
     )
     from core.setup import setup_container
+
+
+def acquire_strategy(args: argparse.Namespace) -> WeekSelectionStrategy:
+    if args.week:
+        return ExplicitWeekSelection(args.week)
+    elif args.file or args.test_only:
+        return DetectedWeekSelection(file_path=args.file)
+    elif sys.stdin.isatty():
+        return InteractiveWeekSelection()
+    else:
+        return NonInteractiveWeekSelection()
 
 
 def main() -> int:
@@ -38,14 +51,7 @@ def main() -> int:
     with setup_container(repo_dir) as container:
         workflow = container.get(SubmissionWorkflow)
         catalog = workflow.service.catalog
-        if args.week:
-            strategy = ExplicitWeekSelection(args.week)
-        elif args.file or args.test_only:
-            strategy = DetectedWeekSelection(file_path=args.file)
-        elif sys.stdin.isatty():
-            strategy = InteractiveWeekSelection()
-        else:
-            strategy = NonInteractiveWeekSelection()
+        strategy = acquire_strategy(args)
 
         try:
             week = strategy.select(catalog)
