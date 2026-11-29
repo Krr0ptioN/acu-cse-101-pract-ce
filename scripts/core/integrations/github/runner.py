@@ -36,9 +36,6 @@ class GitHubRunner:
         self.opener = opener or urllib.request.urlopen
         self.executable = executable or shutil.which("gh")
 
-    def execute(self, command):
-        return command.execute(self)
-
     def request(self, path: str, method: str = "GET", data=None):
         url = urllib.parse.urljoin(self.API_ROOT, path.lstrip("/"))
         if method.upper() == "GET" and data:

@@ -1,33 +1,14 @@
-"""Repository pattern translating course operations into GitHub commands."""
+"""Application-facing GitHub operations backed by the shared transport runner."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlencode
 
 from wireup import Inject, injectable
 
-from .commands import (
-    ActionsPermissionsCommand,
-    ApiRequestCommand,
-    BranchReferenceCommand,
-    CreateBranchCommand,
-    CreatePullRequestCommand,
-    DispatchWorkflowCommand,
-    EnableWorkflowCommand,
-    ListBranchesCommand,
-    ListForksCommand,
-    MergePullRequestCommand,
-    OpenPullRequestsCommand,
-    OpenSubmissionPullRequestsCommand,
-    PullRequestCommand,
-    PullRequestCommentCommand,
-    PullRequestFileCommand,
-    PullRequestReviewCommand,
-    RepositoryFromRemoteCommand,
-    RepositoryMetadataCommand,
-    UpdatePullRequestBaseCommand,
-)
 from .ports import (
     CourseAutomationRepositoryPort,
     ForkWorkflowRepositoryPort,
@@ -49,23 +30,24 @@ class GitHubRepository:
     def __init__(self, runner: GitHubRunner):
         self.runner = runner
 
-    def execute(self, command):
-        return self.runner.execute(command)
-
     def request(self, path: str, method: str = "GET", data=None):
-        return self.execute(ApiRequestCommand(path, method, data))
+        return self.runner.request(path, method=method, data=data)
 
     def pages(self, path: str):
         return self.runner.pages(path)
 
     def repository(self, name: str):
-        return self.execute(RepositoryMetadataCommand(name))
+        return self.runner.request(f"repos/{name}")
 
     def repository_for_remote(self, remote: str):
-        return self.execute(RepositoryFromRemoteCommand(remote))
+        output = self.runner.run_cli([
+            "repo", "view", remote,
+            "--json", "nameWithOwner,owner,parent,isFork",
+        ])
+        return json.loads(output)
 
     def branches(self, repository: str):
-        return self.execute(ListBranchesCommand(repository))
+        return list(self.runner.pages(f"repos/{repository}/branches"))
 
     def branch_exists(self, repository: str, branch: str) -> bool:
         try:
@@ -77,49 +59,84 @@ class GitHubRepository:
             raise
 
     def open_submission_pull_requests(self, repository: str, head: str):
-        return self.execute(OpenSubmissionPullRequestsCommand(repository, head))
+        query = urlencode({"state": "open", "head": head})
+        return self.runner.request(f"repos/{repository}/pulls?{query}")
 
     def create_pull_request(self, repository: str, title: str, head: str, base: str, body: str):
-        return self.execute(CreatePullRequestCommand(repository, title, head, base, body))
+        return self.runner.request(
+            f"repos/{repository}/pulls", "POST",
+            {"title": title, "head": head, "base": base, "body": body},
+        )
 
     def list_forks(self, repository: str):
-        return self.execute(ListForksCommand(repository))
+        return list(self.runner.pages(f"repos/{repository}/forks"))
 
     def pull_request(self, repository: str, number: int):
-        return self.execute(PullRequestCommand(repository, number))
+        return self.runner.request(f"repos/{repository}/pulls/{number}")
 
     def pull_request_file(self, repository: str, number: int, path: str):
-        return self.execute(PullRequestFileCommand(repository, number, path))
+        return self.runner.pull_request_file(repository, number, path)
 
     def open_pull_requests(self, repository: str, limit: int = 200):
-        return self.execute(OpenPullRequestsCommand(repository, limit))
+        arguments = [
+            "pr", "list", "-R", repository, "--state", "open",
+            "--limit", str(limit), "--json",
+            "number,title,author,headRefName,baseRefName,files,statusCheckRollup,mergeable",
+        ]
+        try:
+            output = self.runner.run_cli(arguments)
+            if output:
+                return json.loads(output)
+        except (OSError, RuntimeError):
+            pass
+        return list(self.runner.pages(f"repos/{repository}/pulls?state=open"))[:limit]
 
     def branch_reference(self, repository: str, branch: str):
-        return self.execute(BranchReferenceCommand(repository, branch))
+        return self.runner.request(f"repos/{repository}/git/ref/heads/{branch}")
 
     def create_branch(self, repository: str, branch: str, sha: str):
-        return self.execute(CreateBranchCommand(repository, branch, sha))
+        return self.runner.request(
+            f"repos/{repository}/git/refs", "POST",
+            {"ref": f"refs/heads/{branch}", "sha": sha},
+        )
 
     def update_pull_request_base(self, repository: str, number: int, base: str):
-        return self.execute(UpdatePullRequestBaseCommand(repository, number, base))
+        return self.runner.request(
+            f"repos/{repository}/pulls/{number}", "PATCH", {"base": base}
+        )
 
     def dispatch_workflow(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]):
-        return self.execute(DispatchWorkflowCommand(repository, workflow, ref, inputs))
+        return self.runner.request(
+            f"repos/{repository}/actions/workflows/{workflow}/dispatches", "POST",
+            {"ref": ref, "inputs": inputs},
+        )
 
     def actions_permissions(self, repository: str, enabled: bool | None = None):
-        return self.execute(ActionsPermissionsCommand(repository, enabled))
+        path = f"repos/{repository}/actions/permissions"
+        if enabled is None:
+            return self.runner.request(path)
+        return self.runner.request(path, "PUT", {"enabled": enabled})
 
     def enable_workflow(self, repository: str, workflow: str):
-        return self.execute(EnableWorkflowCommand(repository, workflow))
+        return self.runner.request(
+            f"repos/{repository}/actions/workflows/{workflow}/enable", "PUT"
+        )
 
     def approve_pull_request(self, repository: str, number: int, message: str):
-        return self.execute(PullRequestReviewCommand(repository, number, message))
+        return self.runner.request(
+            f"repos/{repository}/pulls/{number}/reviews", "POST",
+            {"event": "APPROVE", "body": message},
+        )
 
     def comment_on_pull_request(self, repository: str, number: int, message: str):
-        return self.execute(PullRequestCommentCommand(repository, number, message))
+        return self.runner.request(
+            f"repos/{repository}/issues/{number}/comments", "POST", {"body": message}
+        )
 
     def merge_pull_request(self, repository: str, number: int, method: str = "squash"):
-        return self.execute(MergePullRequestCommand(repository, number, method))
+        return self.runner.request(
+            f"repos/{repository}/pulls/{number}/merge", "PUT", {"merge_method": method}
+        )
 
     def auth_token(self) -> str | None:
         return self.runner.auth_token()
