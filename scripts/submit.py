@@ -52,6 +52,44 @@ def get_available_weeks(repo_dir: str) -> list[str]:
     return weeks
 
 
+def get_unsubmitted_weeks(repo_dir: str) -> list[str]:
+    """Return exercise weeks without an existing submission branch in the fork."""
+    origin = checked_git(["remote", "get-url", "origin"], repo_dir).stdout.strip()
+    fork = json.loads(run_gh(
+        repo_dir, ["repo", "view", origin, "--json", "nameWithOwner"]
+    ))
+    branches = json.loads(run_gh(
+        repo_dir,
+        ["api", f"repos/{fork['nameWithOwner']}/branches?per_page=100"],
+    ))
+    submitted = {
+        branch["name"][len("submit/"):]
+        for branch in branches
+        if branch.get("name", "").startswith("submit/")
+    }
+    return [week for week in get_available_weeks(repo_dir) if week not in submitted]
+
+
+def prompt_week_selection(weeks: list[str]) -> str:
+    """Prompt the student to choose one week that has not been submitted yet."""
+    if not weeks:
+        raise RuntimeError("All available exercise weeks already have submissions.")
+
+    print(f"\n{BOLD}{CYAN}=== Select an unsubmitted week ==={RESET}")
+    for index, week in enumerate(weeks, 1):
+        print(f"  [{index}] {week}")
+
+    while True:
+        choice = input(f"\nEnter choice [1-{len(weeks)}]: ").strip()
+        try:
+            index = int(choice)
+            if 1 <= index <= len(weeks):
+                return weeks[index - 1]
+        except ValueError:
+            pass
+        print(f"Please enter a number from 1 to {len(weeks)}.")
+
+
 def detect_target_week(
     repo_dir: str, requested_week: str | None = None, file_path: str | None = None
 ) -> str:
@@ -410,6 +448,52 @@ def ensure_git_identity(repo_dir: str):
         pass
 
 
+def configure_git_auth(repo_dir: str, username: str):
+    """Select the fork owner's GitHub account and use it for Git pushes."""
+    gh_bin = shutil.which("gh")
+    if not gh_bin:
+        for candidate in ("/usr/bin/gh", "/usr/local/bin/gh", "/home/vscode/.local/bin/gh"):
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                gh_bin = candidate
+                break
+    if not gh_bin:
+        return
+
+    identity = subprocess.run(
+        [gh_bin, "api", "user", "--jq", ".login"], cwd=repo_dir,
+        capture_output=True, text=True, check=False,
+    )
+    if identity.returncode or identity.stdout.strip().lower() != username.lower():
+        gh_env = os.environ.copy()
+        gh_env.pop("GH_TOKEN", None)
+        gh_env.pop("GITHUB_TOKEN", None)
+        switched = subprocess.run(
+            [gh_bin, "auth", "switch", "--user", username], cwd=repo_dir,
+            env=gh_env, capture_output=True, text=True, check=False,
+        )
+        if switched.returncode:
+            detail = switched.stderr.strip() or switched.stdout.strip()
+            raise RuntimeError(
+                f"GitHub CLI is not authenticated as the fork owner '{username}'. "
+                f"Run `gh auth login` as {username}, then retry."
+                + (f"\n{detail}" if detail else "")
+            )
+        os.environ.pop("GH_TOKEN", None)
+        os.environ.pop("GITHUB_TOKEN", None)
+
+    result = subprocess.run(
+        [gh_bin, "auth", "setup-git"], cwd=repo_dir,
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError(
+            "Could not configure Git to use GitHub CLI credentials. "
+            "Run `gh auth login` and `gh auth setup-git`, then retry."
+            + (f"\n{detail}" if detail else "")
+        )
+
+
 def ensure_committed(repo_dir: str):
     """Save exercise edits without resetting the persistent workspace branch."""
     ensure_git_identity(repo_dir)
@@ -450,6 +534,7 @@ def _submit(repo_dir: str, week: str):
         target_base = "main"
 
     ensure_committed(repo_dir)
+    configure_git_auth(repo_dir, username)
     original_branch = get_current_branch(repo_dir)
     source = checked_git(["rev-parse", "HEAD"], repo_dir).stdout.strip()
     branch_name = f"submit/{week}"
@@ -469,7 +554,17 @@ def _submit(repo_dir: str, week: str):
             print("This week's files already match your course branch; nothing new to submit.")
             return
         checked_git(["commit", "-m", f"Submission: {week}"], repo_dir)
-        checked_git(["push", "--force-with-lease", "origin", f"HEAD:refs/heads/{branch_name}"], repo_dir)
+        try:
+            checked_git(["push", "--force-with-lease", "origin", f"HEAD:refs/heads/{branch_name}"], repo_dir)
+        except RuntimeError as error:
+            message = str(error)
+            if "Permission to" in message or "403" in message or "denied" in message.lower():
+                raise RuntimeError(
+                    f"{message}\nGitHub rejected the push. Check `gh auth status` and sign in "
+                    "with an account that can write to your fork, then run `gh auth setup-git` "
+                    "and retry."
+                ) from error
+            raise
         existing = json.loads(run_gh(repo_dir, [
             "api", "--method", "GET", f"repos/{COURSE_REPOSITORY}/pulls",
             "-f", "state=open", "-f", f"head={username}:{branch_name}",
@@ -515,7 +610,26 @@ def main():
     args = parser.parse_args()
     repo_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
-    target_week = detect_target_week(repo_dir, args.week, args.file)
+    if args.week or args.test_only:
+        target_week = detect_target_week(repo_dir, args.week, args.file)
+    elif sys.stdin.isatty():
+        try:
+            target_week = prompt_week_selection(get_unsubmitted_weeks(repo_dir))
+        except (RuntimeError, ValueError, KeyError) as error:
+            print(f"{RED}Could not choose a submission week:{RESET} {error}", file=sys.stderr)
+            sys.exit(1)
+    else:
+        try:
+            unsubmitted = get_unsubmitted_weeks(repo_dir)
+        except (RuntimeError, ValueError, KeyError) as error:
+            print(f"{RED}Could not list submission weeks:{RESET} {error}", file=sys.stderr)
+            sys.exit(1)
+        if not unsubmitted:
+            print(f"{RED}All available exercise weeks already have submissions.{RESET}", file=sys.stderr)
+        else:
+            print("Unsubmitted weeks: " + ", ".join(unsubmitted), file=sys.stderr)
+            print("Run again with --week <week_name> to choose one.", file=sys.stderr)
+        sys.exit(2)
     passed = run_tests(repo_dir, target_week)
 
     if not passed:
