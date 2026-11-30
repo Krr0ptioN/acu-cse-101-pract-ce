@@ -12,7 +12,7 @@ import wireup
 from .application import services as application_services
 from .application.config import COURSE_REPOSITORY
 from .application.services.review import DEFAULT_COMMENT
-from .integrations import git, github, process
+from .integrations import console, git, github, process
 from .integrations.git.ports import WorkspaceLockFactoryPort
 from .integrations.git.repository import GitCommandRunner, StudentWorkspace
 from .integrations.github.repository import GitHubRepository
@@ -55,7 +55,7 @@ def setup_container(
 ) -> Generator[wireup.SyncContainer, None, None]:
     """Create the decorated dependency graph and close its resources on exit."""
     container = wireup.create_sync_container(
-        injectables=[application_services, git, github, process],
+        injectables=[application_services, console, git, github, process],
         config={
             "repo_dir": Path(repo_dir),
             "github_token": github_token,
