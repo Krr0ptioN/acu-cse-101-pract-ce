@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 try:
     from .core.application.config import COURSE_REPOSITORY
+    from .core.application.logging import LoggerPort
     from .core.application.preflight import (
         GitHubAuthenticationGuard,
         GitHubAuthenticationRequired,
@@ -22,6 +22,7 @@ try:
     from .core.setup import setup_container, setup_github
 except ImportError:  # Direct execution by course staff.
     from core.application.config import COURSE_REPOSITORY
+    from core.application.logging import LoggerPort
     from core.application.preflight import (
         GitHubAuthenticationGuard,
         GitHubAuthenticationRequired,
@@ -55,12 +56,13 @@ def main() -> int:
         pull_request_repository=args.repo,
         review_comment=args.comment,
     ) as container:
+        logger = container.get(LoggerPort)
         try:
             container.get(GitHubAuthenticationGuard).require(
                 "GitHub token required. Login with 'gh auth login' or export GH_TOKEN."
             )
         except GitHubAuthenticationRequired as error:
-            print(f"Error: {error}", file=sys.stderr)
+            logger.error(f"Error: {error}")
             return 1
         service = container.get(PullRequestReviewService)
         api = setup_github(container)
@@ -75,7 +77,7 @@ def main() -> int:
                 if _head_ref(pr).startswith("submit/")
                 and int(pr["number"]) % 7 == weekday
             ]
-            print(f"Processing daily submission bucket {weekday + 1}/7.")
+            logger.info(f"Processing daily submission bucket {weekday + 1}/7.")
         return service.process_many(
             pull_requests,
             dry_run=args.dry_run,
