@@ -24,8 +24,8 @@ def _needs_grading(pr: dict) -> bool:
         if "grading" in (check.get("workflowName") or check.get("name") or "").lower()
         or (check.get("name") or "").lower() == "grade"
     ]
-    return not grading or any(
-        (check.get("conclusion") or "").upper() != "SUCCESS" for check in grading
+    return not any(
+        (check.get("conclusion") or "").upper() == "SUCCESS" for check in grading
     )
 
 
