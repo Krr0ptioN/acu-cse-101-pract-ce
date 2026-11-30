@@ -21,7 +21,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: grading-${{ github.event.pull_request.number || github.ref }}
+  group: grading-${{ github.event.pull_request.number || inputs.pr_number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,6 +43,8 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+      - name: Install trusted grading dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Resolve student submission
         id: submission
         env:
@@ -57,8 +59,6 @@ jobs:
           path: student-submission
           fetch-depth: 1
           persist-credentials: false
-      - name: Install trusted test dependencies
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Prepare student exercises with course tests
         env:
           HEAD_REF: ${{ steps.submission.outputs.head_ref }}
