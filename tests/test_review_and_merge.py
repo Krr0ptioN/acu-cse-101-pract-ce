@@ -2,10 +2,14 @@
 
 import base64
 import json
+from io import StringIO
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
+from rich.console import Console
+
 from scripts.core.application.services.review import PullRequestReviewService
+from scripts.core.integrations.console.logger import RichLogger
 from scripts.core.integrations.github.repository import GitHubRepository
 from scripts.core.integrations.github.runner import GitHubRunner
 from scripts.core.integrations.process.local_challenge_verifier import (
@@ -15,8 +19,14 @@ from scripts.core.integrations.process.local_challenge_verifier import (
 
 def service():
     return PullRequestReviewService(
-        "teacher/course", api=FakeRepository(), verifier=FakeVerifier()
+        "teacher/course", api=FakeRepository(), verifier=FakeVerifier(),
+        logger=quiet_logger(),
     )
+
+
+def quiet_logger():
+    console = Console(file=StringIO(), width=100)
+    return RichLogger(console=console, error_console=console)
 
 
 class FakeVerifier:
@@ -80,9 +90,23 @@ def test_route_pr_base_already_correct():
         pass
 
     reviewer = PullRequestReviewService(
-        "test/repo", api=DummyAPI(), verifier=FakeVerifier()
+        "test/repo", api=DummyAPI(), verifier=FakeVerifier(), logger=quiet_logger()
     )
     assert reviewer.route_base(1, "student1", "student1") is True
+
+
+def test_processing_pull_request_groups_its_logs():
+    output = StringIO()
+    console = Console(file=output, width=100)
+    logger = RichLogger(console=console, error_console=console)
+    reviewer = PullRequestReviewService(
+        "teacher/course", api=FakeRepository(), verifier=FakeVerifier(), logger=logger
+    )
+
+    assert reviewer.process({"number": 42, "title": "Week 3", "user": {"login": ""}}) is False
+
+    assert "Processing PR #42: Week 3" in output.getvalue()
+    assert "Could not resolve PR author." in output.getvalue()
 
 
 def test_local_verifier_uses_trusted_test_and_files_from_the_pr(tmp_path):
