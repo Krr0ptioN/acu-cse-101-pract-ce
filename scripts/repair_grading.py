@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import time
+from datetime import datetime
 
-_REPAIR_MARKER = "<!-- grading-repair -->"
+_REPAIR_MARKER = re.compile(r"\u200b?<!-- grading-repair(?::\d+)? -->")
+_LEGACY_SUBMISSION_TITLE = re.compile(r"Submission:\s+(week_[^\s(]+)")
 
 try:
     from .core.application.config import COURSE_REPOSITORY
@@ -33,24 +37,59 @@ def _needs_grading(pr: dict) -> bool:
     )
 
 
-def _toggle_repair_marker(body: str) -> str:
-    """Edit hidden PR body metadata to emit a pull_request edited event."""
-    if _REPAIR_MARKER in body:
-        return body.replace(f"\n\n{_REPAIR_MARKER}", "", 1).replace(
-            _REPAIR_MARKER, "", 1
-        )
-    visible_body = body.rstrip()
-    return f"{visible_body}\n\n{_REPAIR_MARKER}" if visible_body else _REPAIR_MARKER
+def _submission_body(pull_request: dict, body: str) -> str:
+    """Restore standard text if an earlier repair left only its marker."""
+    if _REPAIR_MARKER.sub("", body).strip():
+        return body
+    match = _LEGACY_SUBMISSION_TITLE.search(pull_request.get("title") or "")
+    base = pull_request.get("baseRefName") or pull_request.get("base", {}).get("ref")
+    if not match or not base:
+        return body
+    return (
+        f"Automated submission for `{match.group(1)}`.\n\n"
+        f"Local challenge tests passed. Merge into `{base}` to retain this student's work."
+    )
 
 
-def _trigger_grading(api, repository: str, pull_request: dict) -> None:
+def _toggle_repair_marker(body: str, nonce: int | None = None) -> str:
+    """Append a unique invisible marker so each update emits a PR event."""
+    visible_body = _REPAIR_MARKER.sub("", body).rstrip()
+    marker = f"\u200b<!-- grading-repair:{nonce or time.time_ns()} -->"
+    return f"{visible_body}\n\n{marker}" if visible_body else marker
+
+
+def _trigger_grading(api, repository: str, pull_request: dict) -> dict:
     """Edit hidden PR metadata to emit an edited event for its grading workflow."""
     number = int(pull_request.get("number") or pull_request.get("id"))
-    api.request(
+    current = api.pull_request(repository, number)
+    body = _submission_body(current, current.get("body") or "")
+    updated = api.request(
         f"repos/{repository}/pulls/{number}",
         "PATCH",
-        {"body": _toggle_repair_marker(pull_request.get("body") or "")},
+        {"body": _toggle_repair_marker(body)},
     )
+    return {"head_sha": current["head"]["sha"], "updated_at": updated["updated_at"]}
+
+
+def _wait_for_grading_run(
+    api, repository: str, head_sha: str, updated_at: str, timeout: int = 30
+):
+    """Return the new PR grading run, or None if GitHub did not queue one."""
+    requested = datetime.fromisoformat(updated_at)
+    deadline = time.monotonic() + timeout
+    while True:
+        result = api.request(
+            f"repos/{repository}/actions/runs",
+            data={"head_sha": head_sha, "event": "pull_request", "per_page": 100},
+        )
+        for run in result.get("workflow_runs", []):
+            path = run.get("path", "").lower()
+            created = datetime.fromisoformat(run["created_at"])
+            if path.endswith(("/grading.yml", "/ta-grading.yml")) and created >= requested:
+                return run
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(2)
 
 
 def _repair_candidates(api, repository: str, candidates: list[dict], logger, dry_run: bool) -> int:
@@ -61,14 +100,25 @@ def _repair_candidates(api, repository: str, candidates: list[dict], logger, dry
             logger.info(f"[Dry Run] Would edit PR #{number} metadata to re-trigger Grading.")
             continue
         try:
-            _trigger_grading(api, repository, pr)
+            trigger = _trigger_grading(api, repository, pr)
         except GitHubRequestError as error:
             logger.error(f"Could not re-trigger Grading for PR #{number}: {error}")
             failures += 1
             continue
-        logger.info(
-            f"Edited PR #{number}; confirm the new Grading run passes before considering it repaired."
-        )
+        run = _wait_for_grading_run(api, repository, trigger["head_sha"], trigger["updated_at"])
+        if run is None:
+            # The first PR edit also lets course-sync copy newly merged workflow
+            # definitions onto the student's base branch. Try once more after that
+            # sync window so the branch's newly available workflow can run.
+            trigger = _trigger_grading(api, repository, pr)
+            run = _wait_for_grading_run(
+                api, repository, trigger["head_sha"], trigger["updated_at"]
+            )
+        if run is None:
+            logger.error(f"PR #{number} was edited twice, but GitHub did not create a new Grading run.")
+            failures += 1
+            continue
+        logger.info(f"Grading run started for PR #{number}: {run['html_url']}")
     return int(failures > 0)
 
 
@@ -90,8 +140,10 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=COURSE_REPOSITORY, help="GitHub repository (owner/name)")
-    parser.add_argument("--pr", type=int, help="Repair one pull request")
-    parser.add_argument("--dry-run", action="store_true", help="Show dispatches without starting runs")
+    parser.add_argument(
+        "--pr", type=int, action="append", help="Repair a specific PR (repeatable)"
+    )
+    parser.add_argument("--dry-run", action="store_true", help="Show candidate PRs without triggering runs")
     args = parser.parse_args()
     repo_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     with setup_container(repo_dir, pull_request_repository=args.repo) as container:
@@ -105,7 +157,7 @@ def main() -> int:
             return 1
         api = setup_github(container)
         pull_requests = (
-            [api.pull_request(args.repo, args.pr)]
+            [api.pull_request(args.repo, number) for number in args.pr]
             if args.pr
             else api.open_pull_requests(args.repo, 1000)
         )
