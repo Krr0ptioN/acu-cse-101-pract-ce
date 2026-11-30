@@ -143,3 +143,42 @@ def test_grading_recovery_continues_after_a_pull_request_update_error(monkeypatc
 
     assert result == 1
     assert calls[0][1] == "repos/teacher/course/pulls/14"
+
+
+def test_grading_recovery_retries_after_base_workflow_sync(monkeypatch):
+    from scripts import repair_grading
+
+    results = iter((None, {"html_url": "https://example.test/run"}))
+    monkeypatch.setattr(
+        repair_grading,
+        "_wait_for_grading_run",
+        lambda *_args: next(results),
+    )
+    edits = []
+
+    class FakeGitHub:
+        def pull_request(self, repository, number):
+            return {
+                "number": number,
+                "title": "Submission: week_03_functions (ada)",
+                "baseRefName": "ada",
+                "head": {"sha": "a" * 40},
+                "body": "Submission",
+            }
+
+        def request(self, path, method, data):
+            edits.append(data["body"])
+            return {"updated_at": "2026-11-30T22:00:00Z"}
+
+    class Logger:
+        def error(self, _message):
+            raise AssertionError(_message)
+
+        def info(self, _message):
+            pass
+
+    assert _repair_candidates(
+        FakeGitHub(), "teacher/course", [{"number": 15}], Logger(), dry_run=False
+    ) == 0
+    assert len(edits) == 2
+    assert edits[0] != edits[1]

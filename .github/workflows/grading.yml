@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   grade:
-    if: github.repository == 'Krr0ptioN/acu-cse-101-pract-ce'
+    if: github.repository == 'Krr0ptioN/acu-cse-101-pract-ce' && github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -107,7 +107,15 @@ def _repair_candidates(api, repository: str, candidates: list[dict], logger, dry
             continue
         run = _wait_for_grading_run(api, repository, trigger["head_sha"], trigger["updated_at"])
         if run is None:
-            logger.error(f"PR #{number} was edited, but GitHub did not create a new Grading run.")
+            # The first PR edit also lets course-sync copy newly merged workflow
+            # definitions onto the student's base branch. Try once more after that
+            # sync window so the branch's newly available workflow can run.
+            trigger = _trigger_grading(api, repository, pr)
+            run = _wait_for_grading_run(
+                api, repository, trigger["head_sha"], trigger["updated_at"]
+            )
+        if run is None:
+            logger.error(f"PR #{number} was edited twice, but GitHub did not create a new Grading run.")
             failures += 1
             continue
         logger.info(f"Grading run started for PR #{number}: {run['html_url']}")
