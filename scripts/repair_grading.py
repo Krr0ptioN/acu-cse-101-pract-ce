@@ -9,8 +9,10 @@ _REPAIR_MARKER = "<!-- grading-repair -->"
 
 try:
     from .core.application.config import COURSE_REPOSITORY
+    from .core.integrations.github.ports import GitHubRequestError
 except ImportError:  # Direct execution by course staff.
     from core.application.config import COURSE_REPOSITORY
+    from core.integrations.github.ports import GitHubRequestError
 
 
 def _is_submission(pr: dict) -> bool:
@@ -42,17 +44,32 @@ def _toggle_repair_marker(body: str) -> str:
 
 
 def _trigger_grading(api, repository: str, pull_request: dict) -> None:
-    """Update the PR base from main, then edit it to queue its grading workflow."""
+    """Edit hidden PR metadata to emit an edited event for its grading workflow."""
     number = int(pull_request.get("number") or pull_request.get("id"))
-    base_ref = pull_request.get("baseRefName") or pull_request.get("base", {}).get("ref")
-    if not base_ref:
-        raise ValueError(f"Pull request #{number} does not have a base branch.")
-    api.merge_branch(repository, base_ref, "main")
     api.request(
         f"repos/{repository}/pulls/{number}",
         "PATCH",
         {"body": _toggle_repair_marker(pull_request.get("body") or "")},
     )
+
+
+def _repair_candidates(api, repository: str, candidates: list[dict], logger, dry_run: bool) -> int:
+    failures = 0
+    for pr in candidates:
+        number = int(pr.get("number") or pr.get("id"))
+        if dry_run:
+            logger.info(f"[Dry Run] Would edit PR #{number} metadata to re-trigger Grading.")
+            continue
+        try:
+            _trigger_grading(api, repository, pr)
+        except GitHubRequestError as error:
+            logger.error(f"Could not re-trigger Grading for PR #{number}: {error}")
+            failures += 1
+            continue
+        logger.info(
+            f"Edited PR #{number}; confirm the new Grading run passes before considering it repaired."
+        )
+    return int(failures > 0)
 
 
 def main() -> int:
@@ -62,7 +79,6 @@ def main() -> int:
             GitHubAuthenticationGuard,
             GitHubAuthenticationRequired,
         )
-        from .core.integrations.github.ports import GitHubRequestError
         from .core.setup import setup_container, setup_github
     except ImportError:  # Direct execution by course staff.
         from core.application.logging import LoggerPort
@@ -70,7 +86,6 @@ def main() -> int:
             GitHubAuthenticationGuard,
             GitHubAuthenticationRequired,
         )
-        from core.integrations.github.ports import GitHubRequestError
         from core.setup import setup_container, setup_github
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -101,23 +116,7 @@ def main() -> int:
         if not candidates:
             logger.info("No open submission PRs need grading.")
             return 0
-        for pr in candidates:
-            number = int(pr.get("number") or pr.get("id"))
-            if args.dry_run:
-                logger.info(f"[Dry Run] Would sync PR #{number}'s base from main and re-trigger Grading.")
-                continue
-            try:
-                _trigger_grading(api, args.repo, pr)
-            except ValueError as error:
-                logger.error(str(error))
-                return 1
-            except GitHubRequestError as error:
-                logger.error(f"Could not re-trigger Grading for PR #{number}: {error}")
-                return 1
-            logger.success(
-                f"Updated base and triggered Grading for PR #{number}; check the Actions run for its result."
-            )
-    return 0
+        return _repair_candidates(api, args.repo, candidates, logger, args.dry_run)
 
 
 if __name__ == "__main__":
