@@ -8,9 +8,11 @@ import sys
 
 try:
     from .core.application.services.course_sync import CourseSyncService
+    from .core.integrations.console.logger import RichLogger
     from .core.setup import setup_container, setup_git
 except ImportError:  # Direct execution from a Codespace task.
     from core.application.services.course_sync import CourseSyncService
+    from core.integrations.console.logger import RichLogger
     from core.setup import setup_container, setup_git
 
 
@@ -22,7 +24,7 @@ def main() -> int:
             with git.lock_factory(repo_dir, git.runner):
                 container.get(CourseSyncService).synchronize(repo_dir)
     except RuntimeError as error:
-        print(f"Course sync could not finish: {error}")
+        RichLogger().error(f"Course sync could not finish: {error}")
         return 1
     return 0
 
