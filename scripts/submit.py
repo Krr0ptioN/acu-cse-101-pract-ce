@@ -8,6 +8,7 @@ import os
 import sys
 
 try:
+    from .core.application.logging import LoggerPort
     from .core.application.services.submission import (
         DetectedWeekSelection,
         ExplicitWeekSelection,
@@ -18,6 +19,7 @@ try:
     )
     from .core.setup import setup_container
 except ImportError:  # Direct execution from a Codespace task.
+    from core.application.logging import LoggerPort
     from core.application.services.submission import (
         DetectedWeekSelection,
         ExplicitWeekSelection,
@@ -29,13 +31,13 @@ except ImportError:  # Direct execution from a Codespace task.
     from core.setup import setup_container
 
 
-def acquire_strategy(args: argparse.Namespace) -> WeekSelectionStrategy:
+def acquire_strategy(args: argparse.Namespace, logger: LoggerPort) -> WeekSelectionStrategy:
     if args.week:
         return ExplicitWeekSelection(args.week)
     elif args.file or args.test_only:
         return DetectedWeekSelection(file_path=args.file)
     elif sys.stdin.isatty():
-        return InteractiveWeekSelection()
+        return InteractiveWeekSelection(output=logger.info)
     else:
         return NonInteractiveWeekSelection()
 
@@ -49,22 +51,23 @@ def main() -> int:
     repo_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
     with setup_container(repo_dir) as container:
+        logger = container.get(LoggerPort)
         workflow = container.get(SubmissionWorkflow)
         catalog = workflow.service.catalog
-        strategy = acquire_strategy(args)
+        strategy = acquire_strategy(args, logger)
 
         try:
             week = strategy.select(catalog)
         except (RuntimeError, ValueError, KeyError) as error:
-            print(f"Could not choose a submission week: {error}", file=sys.stderr)
+            logger.error(f"Could not choose a submission week: {error}")
             return 1 if args.test_only or args.week or args.file or sys.stdin.isatty() else 2
 
         if not workflow.run(week, test_only=args.test_only):
-            print("❌ Some tests failed. Review the failures, fix your code, and try again.")
+            logger.error("❌ Some tests failed. Review the failures, fix your code, and try again.")
             return 1
-        print(f"✅ All tests for {week} PASSED!")
+        logger.success(f"✅ All tests for {week} PASSED!")
         if args.test_only:
-            print("Test run completed.")
+            logger.info("Test run completed.")
     return 0
 
 
