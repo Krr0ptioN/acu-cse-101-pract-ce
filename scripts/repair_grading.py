@@ -75,7 +75,7 @@ def _wait_for_grading_run(
     api, repository: str, head_sha: str, updated_at: str, timeout: int = 30
 ):
     """Return the new PR grading run, or None if GitHub did not queue one."""
-    requested = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+    requested = datetime.fromisoformat(updated_at)
     deadline = time.monotonic() + timeout
     while True:
         result = api.request(
@@ -84,7 +84,7 @@ def _wait_for_grading_run(
         )
         for run in result.get("workflow_runs", []):
             path = run.get("path", "").lower()
-            created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+            created = datetime.fromisoformat(run["created_at"])
             if path.endswith(("/grading.yml", "/ta-grading.yml")) and created >= requested:
                 return run
         if time.monotonic() >= deadline:
