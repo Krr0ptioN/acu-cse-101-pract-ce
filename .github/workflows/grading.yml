@@ -7,8 +7,8 @@ on:
         description: Open submission pull request number to grade
         required: true
         type: string
-  # Avoid fork approval queues; grading still uses trusted course code and read-only permissions.
-  pull_request_target:
+  # Fork pull requests receive a read-only token; student checkout is safe on this event.
+  pull_request:
     types: [opened, synchronize, reopened, edited]
     paths:
       - "exercises/**"
