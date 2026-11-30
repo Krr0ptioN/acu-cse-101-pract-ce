@@ -1,13 +1,20 @@
-"""Verify fork synchronization and username branch routing without GitHub writes."""
-
-from urllib.error import HTTPError
+"""Verify class-based fork synchronization and student PR routing."""
 
 import pytest
 from test_sync_course import git, publish
 from test_sync_course import repos as shared_repos
 
-from scripts import course_automation as automation
-from scripts import sync_course
+from scripts.core.application.services.course_automation import (
+    CourseAutomationService,
+    StudentBranchManager,
+    SubmissionRouter,
+)
+from scripts.core.application.services.course_sync import CourseSyncService
+from scripts.core.integrations.git.branch_synchronizer import ForkBranchSynchronizer
+from scripts.core.integrations.git.course_sync_repository import CourseSyncRepository
+from scripts.core.integrations.git.repository import GitCommandRunner, StudentWorkspace
+from scripts.core.integrations.github.ports import GitHubRequestError
+from scripts.course_automation import load_pull_request_event
 
 
 @pytest.fixture
@@ -26,23 +33,29 @@ def test_fork_sync_preserves_answers_and_updates_both_branches(repos, tmp_path):
     saved = git(student, "rev-parse", "HEAD")
     git(student, "push", "origin", "main", "workspace")
     publish(course)
-    runner = tmp_path / "runner"
-    runner.mkdir()
-    automation.sync_branches(runner, str(course), str(fork))
+    synchronizer = ForkBranchSynchronizer()
+    synchronizer.synchronize(tmp_path / "runner", str(course), str(fork))
     assert git(fork, "show", "workspace:exercises/week_01/practice.py") == "print(42)"
     for branch in ("main", "workspace"):
         assert git(fork, "show", f"{branch}:exercises/week_02/challenge.py") == "# Week 02"
     git(fork, "merge-base", "--is-ancestor", saved, "workspace")
     head = git(fork, "rev-parse", "workspace")
-    second = tmp_path / "second"
-    second.mkdir()
-    automation.sync_branches(second, str(course), str(fork))
+    synchronizer.synchronize(tmp_path / "second", str(course), str(fork))
     assert git(fork, "rev-parse", "workspace") == head
-    # A Codespace with older local history must still be able to save and push.
     answer.write_text("print(43)\n")
-    sync_course.sync_course(str(student))
+    git_runner = GitCommandRunner()
+    CourseSyncService(
+        workspace=StudentWorkspace(git_runner), repository=CourseSyncRepository(git_runner),
+        scheduled_sync_installer=NoScheduledSyncInstaller(),
+        upstream_url=str(course), output=lambda _message: None,
+    ).synchronize(student)
     assert git(fork, "show", "workspace:exercises/week_01/practice.py") == "print(43)"
     git(fork, "merge-base", "--is-ancestor", head, "workspace")
+
+
+class NoScheduledSyncInstaller:
+    def enable(self, _repo_dir):
+        return None
 
 
 def test_fork_without_workspace_gets_one(repos, tmp_path):
@@ -50,7 +63,7 @@ def test_fork_without_workspace_gets_one(repos, tmp_path):
     git(student, "fetch", "--unshallow", str(course))
     git(student, "push", "origin", "main")
     publish(course)
-    automation.sync_branches(tmp_path / "runner", str(course), str(fork))
+    ForkBranchSynchronizer().synchronize(tmp_path / "runner", str(course), str(fork))
     assert git(fork, "rev-parse", "main") == git(fork, "rev-parse", "workspace")
 
 
@@ -64,27 +77,55 @@ class FakeGitHub:
         if "/git/ref/heads/" in path:
             branch = path.rsplit("/", 1)[1]
             if branch not in self.refs:
-                raise HTTPError(path, 404, "Not Found", {}, None)
+                raise GitHubRequestError(404, "Not Found")
             return {"object": {"sha": self.refs[branch]}}
         if path.endswith("/git/refs"):
             self.refs[data["ref"].removeprefix("refs/heads/")] = data["sha"]
             return {}
         if path == "repos/ada/course":
             return {"parent": {"full_name": "teacher/course"}}
-        if "/pulls/" in path:
-            return {}
-        if path.endswith("/dispatches"):
+        if "/pulls/" in path or path.endswith("/dispatches"):
             return {}
         raise AssertionError(path)
+
+    def branch_reference(self, repository, branch):
+        return self.request(f"repos/{repository}/git/ref/heads/{branch}")
+
+    def create_branch(self, repository, branch, sha):
+        return self.request(f"repos/{repository}/git/refs", "POST", {
+            "ref": f"refs/heads/{branch}", "sha": sha,
+        })
+
+    def repository(self, name):
+        return self.request(f"repos/{name}")
+
+    def update_pull_request_base(self, repository, number, base):
+        return self.request(f"repos/{repository}/pulls/{number}", "PATCH", {"base": base})
+
+    def dispatch_workflow(self, repository, workflow, ref, inputs):
+        return self.request(
+            f"repos/{repository}/actions/workflows/{workflow}/dispatches", "POST",
+            {"ref": ref, "inputs": inputs},
+        )
+
+    def branches(self, _repository):
+        return []
+
+    def list_forks(self, repository):
+        return list(self.pages(f"repos/{repository}/forks"))
+
+    def open_pull_requests(self, repository, limit=200):
+        return list(self.pages(f"repos/{repository}/pulls?state=open"))[:limit]
 
 
 def test_student_branch_is_created_once_and_never_reset():
     api = FakeGitHub()
-    automation.ensure_student_branch(api, "teacher/course", "ada")
+    branches = StudentBranchManager(api)
+    branches.ensure("teacher/course", "ada")
     assert api.refs["ada"] == "course-sha"
     api.refs["ada"] = "instructor-merged-work"
     api.refs["main"] = "new-course-sha"
-    automation.ensure_student_branch(api, "teacher/course", "ada")
+    branches.ensure("teacher/course", "ada")
     assert api.refs["ada"] == "instructor-merged-work"
 
 
@@ -99,27 +140,27 @@ def submission():
 
 def test_existing_main_pr_is_routed_to_username_branch():
     api = FakeGitHub()
-    assert automation.route_submission(api, "teacher/course", submission())
+    assert SubmissionRouter(api, "teacher/course").route(submission())
     assert ("repos/teacher/course/pulls/3", "PATCH", {"base": "ada"}) in api.calls
-    assert api.calls[-1][2] == {"ref": "main", "inputs": {"pull-request-number": "3"}}
+    assert not any(path.endswith("/dispatches") for path, _method, _data in api.calls)
 
 
 def test_unrelated_author_cannot_route_another_students_pr():
     api = FakeGitHub()
     pr = submission()
     pr["user"]["login"] = "someone-else"
-    assert not automation.route_submission(api, "teacher/course", pr)
+    assert not SubmissionRouter(api, "teacher/course").route(pr)
     assert api.calls == []
 
 
 @pytest.mark.parametrize("login", ["main", "workspace", "../main", "name/branch"])
 def test_invalid_student_branches_are_rejected(login):
     with pytest.raises(ValueError):
-        automation.ensure_student_branch(FakeGitHub(), "teacher/course", login)
+        StudentBranchManager(FakeGitHub()).ensure("teacher/course", login)
 
 
 @pytest.mark.parametrize("permissions", [None, {}, {"push": False}])
-def test_fork_uses_its_own_token_without_user_permission_flags(monkeypatch, permissions):
+def test_fork_uses_its_own_token_without_user_permission_flags(permissions):
     class InstallationAPI:
         def request(self, path, method="GET", data=None):
             assert path == "repos/ada/course"
@@ -128,27 +169,51 @@ def test_fork_uses_its_own_token_without_user_permission_flags(monkeypatch, perm
                 metadata["permissions"] = permissions
             return metadata
 
-    pushes = []
-    monkeypatch.setattr(automation, "sync_branches", lambda *args: pushes.append(args))
-    results = automation.synchronize(InstallationAPI(), "ada/course", course="teacher/course")
-    assert len(pushes) == 1
-    assert results == [("ada/course", "main and workspace synchronized")]
+        def repository(self, name):
+            return self.request(f"repos/{name}")
+
+        def actions_permissions(self, _repository, enabled=None):
+            return {"enabled": bool(enabled)}
+
+        def enable_workflow(self, *_args):
+            return {}
+
+    class Synchronizer:
+        def __init__(self):
+            self.calls = []
+
+        def synchronize(self, *args):
+            self.calls.append(args)
+
+    sync = Synchronizer()
+    service = CourseAutomationService(
+        InstallationAPI(), course="teacher/course", synchronizer=sync
+    )
+    result = service.synchronize("ada/course")
+    assert len(sync.calls) == 1
+    assert result == [("ada/course", "main and workspace synchronized")]
 
 
-def test_real_push_errors_still_fail_the_fork_sync(monkeypatch):
+def test_real_push_errors_still_fail_the_fork_sync():
     class API:
         def request(self, path):
             return {"full_name": "ada/course", "parent": {"full_name": "teacher/course"}}
 
-    def reject_push(*args):
-        raise RuntimeError("Git push rejected: write access not granted")
+        def repository(self, name):
+            return self.request(f"repos/{name}")
 
-    monkeypatch.setattr(automation, "sync_branches", reject_push)
-    result = automation.synchronize(API(), "ada/course", course="teacher/course")
+    class RejectingSynchronizer:
+        def synchronize(self, *args):
+            raise RuntimeError("Git push rejected: write access not granted")
+
+    service = CourseAutomationService(
+        API(), course="teacher/course", synchronizer=RejectingSynchronizer()
+    )
+    result = service.synchronize("ada/course")
     assert result[0][1].startswith("FAILED: Git push rejected")
 
 
-def test_course_provisions_branches_without_student_fork_secrets(monkeypatch):
+def test_course_provisions_branches_without_student_fork_secrets():
     class API(FakeGitHub):
         def pages(self, path):
             if path == "repos/teacher/course/forks":
@@ -157,7 +222,35 @@ def test_course_provisions_branches_without_student_fork_secrets(monkeypatch):
             return iter([])
 
     api = API()
-    monkeypatch.setattr(automation, "sync_branches", lambda *args: pytest.fail("Course token cannot write student forks"))
-    result = automation.synchronize(api, "teacher/course", course="teacher/course")
+    class NeverSync:
+        def synchronize(self, *args):
+            pytest.fail("Course token cannot write student forks")
+
+    service = CourseAutomationService(api, course="teacher/course", synchronizer=NeverSync())
+    result = service.synchronize("teacher/course")
     assert api.refs["ada"] == "course-sha"
-    assert "automatic updates run in the fork's own workflow" in result[0][1]
+    assert result[0][1].startswith("BLOCKED: COURSE_SYNC_TOKEN is required")
+
+
+def test_pull_request_event_preflight_checks_target_before_reading_event(monkeypatch):
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+
+    with pytest.raises(RuntimeError, match="only in the course repository"):
+        load_pull_request_event("student/course")
+
+
+def test_pull_request_event_preflight_requires_payload_file(monkeypatch):
+    from scripts.core.application.preflight import EnvironmentPreflightError
+
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+
+    with pytest.raises(EnvironmentPreflightError, match="GITHUB_EVENT_PATH"):
+        load_pull_request_event("Krr0ptioN/acu-cse-101-pract-ce")
+
+
+def test_pull_request_event_preflight_loads_pull_request_metadata(tmp_path, monkeypatch):
+    event_path = tmp_path / "event.json"
+    event_path.write_text('{"pull_request": {"number": 7}}')
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+
+    assert load_pull_request_event("krr0ption/acu-cse-101-pract-ce") == {"number": 7}
