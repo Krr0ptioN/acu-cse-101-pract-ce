@@ -1,0 +1,33 @@
+name: Daily Submission Review
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+      timezone: "Europe/Istanbul"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  checks: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: daily-submission-review-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.repository == 'Krr0ptioN/acu-cse-101-pract-ce'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python
+      - name: Review today's submission batch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.review_and_merge --daily-batch --require-ci --limit 10
