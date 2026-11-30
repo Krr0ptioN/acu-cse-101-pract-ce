@@ -105,7 +105,7 @@ customizations outside `/workspaces` may not.
 ## 📅 Course Curriculum & Progressive Weekly Releases
 
 > [!NOTE]
-> **Current Course Progress:** Weeks 01–08 and Midterm I Review are complete. [**Week 09: File Reading, Writing and Exceptions**](exercises/week_09_files/) and [**Week 10: Classes, Objects and 2D Geometry**](exercises/week_10_classes_objects/) are now released with in-class practice and graded challenges. Interactive review slides are accessible via `docs/` or the **Course Tasks → Open Interactive Slides** action.
+> **Current Course Progress:** Weeks 01–08 and Midterm I Review are complete. [**Week 09: File Reading, Writing and Exceptions**](exercises/week_09_files/), [**Week 10: Classes, Objects and 2D Geometry**](exercises/week_10_classes_objects/), and [**Week 11: Classes and Functions**](exercises/week_11_classes_functions/) are released with in-class practice and graded challenges. Interactive review slides are accessible via `docs/` or the **Course Tasks → Open Interactive Slides** action.
 
 Exercises are released progressively week by week. Each week's challenge folder is kept in an independent release module:
 
@@ -119,7 +119,7 @@ Exercises are released progressively week by week. Each week's challenge folder 
 | **07** | [`docs/cse101/`](docs/cse101/) | Ch. 1–10 | Midterm I Comprehensive Review & Interactive Slides | **Completed in Class** |
 | **09** | [`exercises/week_09_files/`](exercises/week_09_files/) | Ch. 14 | File Reading, Writing and Exceptions | **Released** |
 | **10** | [`exercises/week_10_classes_objects/`](exercises/week_10_classes_objects/) | Ch. 15 | Classes, Objects and 2D Geometry | **Released** |
-| **11** | `exercises/week_11_classes_functions/` | Ch. 16 | Classes, Time and Pure Functions | *Weekly Release* |
+| **11** | [`exercises/week_11_classes_functions/`](exercises/week_11_classes_functions/) | Ch. 16 | Classes, Time and Pure Functions | **Released** |
 | **12** | `exercises/week_12_classes_methods/` | Ch. 17 | Object-Oriented Methods & Operator Overloading | *Weekly Release* |
 | **13** | `exercises/week_13_inheritance/` | Ch. 18 | Inheritance & Card Deck Polymorphism | *Weekly Release* |
 | **14** | *Midterm II Review* | Ch. 11–18 | Comprehensive OOP & Data Structures Review | *In Class* |
@@ -145,19 +145,27 @@ repository alone cannot replace a process already running in a student Codespace
 ## Instructor automation and student submissions
 
 The **Sync course and prepare student branches** GitHub Action runs on pushes to
-course `main`, every Monday at **14:30 Istanbul time** (11:30 UTC), and by manual dispatch. It creates a persistent branch
-named after each fork owner's GitHub username. Existing student branches are
-never reset. It also redirects older `submit/week_*` PRs from `main` to the
-student's username branch.
+course `main`, every Monday at **14:30 Istanbul time**, and by manual dispatch.
+It creates a persistent branch named after each fork owner's GitHub username,
+merges course `main` into all valid student branches except `main` and
+`workspace`, and dispatches `course-sync.yml` in each student fork. Existing
+student branches are never reset. It also redirects older `submit/week_*` PRs
+from `main` to the student's username branch.
 
 Submissions contain only the selected week's exercise folder. The Submit action
 opens a PR from `student:submit/week_03_functions` into
 `Krr0ptioN/acu-cse-101-pract-ce:student`. Instructor merges retain each student's
-work on that branch. Automated grading uses the published course tests and the
-bundled TA action, with results in the Actions job summary. Read-only fork tokens
-may prevent posting a PR comment; they do not prevent grading. Instructors and
-TAs can also use `python3 scripts/review_and_merge.py` to automatically batch-review,
-test, and squash-merge passing submissions into student branches.
+work on that branch. The workflow named **Grading** runs automatically for
+submission PR changes. It uses the grading action from
+`Krr0ptioN/acu-cse-101-actions`; that repository also contains the
+`acu-101-actions` metadata action, which assigns the author, applies the
+`submission` label, and requests review from the course repository owner.
+
+**Daily Submission Review** runs at 06:00 Europe/Istanbul and processes one of
+seven stable PR-number buckets each day. It merges only submissions with a
+successful **Grading** check and no failed Actions checks. Failed grading or
+Actions checks leave a comment and assign the student for follow-up. Instructors
+can also run `python3 -m scripts.review_and_merge` manually.
 
 ### Automatic fork synchronization
 
@@ -168,11 +176,11 @@ push rejection fails the run instead of being hidden behind a success message.
 Repository metadata permission flags are not used to reject installation tokens.
 
 The course repository's workflow provisions username branches and routes PRs.
-It delegates normal fork updates to the workflow running inside each fork, since
-its own token cannot write other repositories. For instructor-managed deployments
-only, an optional `COURSE_SYNC_TOKEN` can authorize central writes to forks that
-have already granted that credential access. That is not required for student
-fork workflows.
+On every push to course `main`, it dispatches the sync workflow running inside
+each fork because its built-in token cannot write to other repositories. This
+central dispatch requires a `COURSE_SYNC_TOKEN` that can access the student
+forks; the workflow inside each fork then uses its own `GITHUB_TOKEN` to update
+that fork.
 
 The workflow merges course `main` into each fork's `main` and `workspace`,
 preferring existing student content when edits overlap. New files and weeks are

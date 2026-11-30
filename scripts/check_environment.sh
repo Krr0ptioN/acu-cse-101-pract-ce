@@ -41,9 +41,9 @@ else
     if ! timeout 8s "$PYTHON" -c '
 import importlib.metadata as m
 import pytest
-for name, minimum in (("pytest", (8, 0)), ("ruff", (0, 5))):
+for name, minimum in (("pytest", (8, 0, 0)), ("ruff", (0, 5, 0)), ("wireup", (2, 13, 1))):
     version = m.version(name)
-    assert tuple(map(int, version.split(".")[:2])) >= minimum, (name, version)
+    assert tuple(map(int, version.split(".")[:3])) >= minimum, (name, version)
     print(f"OK: {name} {version}")
 '; then
         fail "Course packages are missing or outdated. Run: bash scripts/check_environment.sh --repair"

@@ -1,12 +1,55 @@
-"""Unit tests for review_and_merge script."""
+"""Unit tests for pull-request review behavior."""
 
-import pytest
-from scripts import review_and_merge as rm
+import base64
+import json
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
+
+from scripts.core.application.services.review import PullRequestReviewService
+from scripts.core.integrations.github.repository import GitHubRepository
+from scripts.core.integrations.github.runner import GitHubRunner
+from scripts.core.integrations.process.local_challenge_verifier import (
+    LocalChallengeVerifier,
+)
+
+
+def service():
+    return PullRequestReviewService(
+        "teacher/course", api=FakeRepository(), verifier=FakeVerifier()
+    )
+
+
+class FakeVerifier:
+    def verify(self, *_args):
+        return True, ""
+
+
+class FakeRepository:
+    def branch_reference(self, *_args):
+        return {"object": {"sha": "a" * 40}}
+
+    def create_branch(self, *_args):
+        return {}
+
+    def update_pull_request_base(self, *_args):
+        return {}
+
+    def approve_pull_request(self, *_args):
+        return {}
+
+    def comment_on_pull_request(self, *_args):
+        return {}
+
+    def merge_pull_request(self, *_args):
+        return {}
+
+    def pull_request(self, *_args):
+        return {}
 
 
 def test_detect_submission_week_from_head_ref():
     pr = {"headRefName": "submit/week_06_strings_lists_tuples_dicts"}
-    assert rm.detect_submission_week(pr) == "week_06_strings_lists_tuples_dicts"
+    assert service().submission_week(pr) == "week_06_strings_lists_tuples_dicts"
 
 
 def test_detect_submission_week_from_files():
@@ -14,26 +57,99 @@ def test_detect_submission_week_from_files():
         "headRefName": "some-random-branch",
         "files": [{"path": "exercises/week_03_functions/challenge.py"}],
     }
-    assert rm.detect_submission_week(pr) == "week_03_functions"
+    assert service().submission_week(pr) == "week_03_functions"
 
 
 def test_detect_submission_week_none():
     pr = {"headRefName": "feature-branch", "files": [{"path": "README.md"}]}
-    assert rm.detect_submission_week(pr) is None
+    assert service().submission_week(pr) is None
 
 
 def test_check_ci_status():
-    assert rm.check_ci_status({"statusCheckRollup": []}) is None
-    assert rm.check_ci_status({
-        "statusCheckRollup": [{"workflowName": "ACU CSE 101 - TA Automated Grading", "conclusion": "SUCCESS"}]
-    }) is True
-    assert rm.check_ci_status({
-        "statusCheckRollup": [{"name": "grade", "conclusion": "FAILURE"}]
-    }) is False
+    assert service().ci_status({"statusCheckRollup": []}) is None
+    assert service().ci_status({"statusCheckRollup": [{
+        "workflowName": "Grading", "conclusion": "SUCCESS"
+    }]}) is True
+    assert service().ci_status({"statusCheckRollup": [{
+        "name": "grade", "conclusion": "FAILURE"
+    }]}) is False
 
 
 def test_route_pr_base_already_correct():
     class DummyAPI:
         pass
 
-    assert rm.route_pr_base(DummyAPI(), "test/repo", 1, "student1", "student1") is True
+    reviewer = PullRequestReviewService(
+        "test/repo", api=DummyAPI(), verifier=FakeVerifier()
+    )
+    assert reviewer.route_base(1, "student1", "student1") is True
+
+
+def test_local_verifier_uses_trusted_test_and_files_from_the_pr(tmp_path):
+    week = "week_03_functions"
+    trusted_week = tmp_path / "exercises" / week
+    trusted_week.mkdir(parents=True)
+    (trusted_week / "test_challenge.py").write_text("# trusted test\n")
+    (trusted_week / "challenge.py").write_text("# starter\n")
+
+    class GitHubFiles:
+        def __init__(self):
+            self.requested = []
+
+        def pull_request_file(self, _repository, _number, path):
+            self.requested.append(path)
+            return "# student answer\n" if path.endswith("challenge.py") else None
+
+    github = GitHubFiles()
+
+    def run_tests(_command, *, cwd, **_options):
+        assert (cwd / "exercises" / week / "test_challenge.py").read_text() == "# trusted test\n"
+        assert (cwd / "exercises" / week / "challenge.py").read_text() == "# student answer\n"
+        return SimpleNamespace(returncode=0, stdout="passed", stderr="")
+
+    verifier = LocalChallengeVerifier(tmp_path, "teacher/course", github, run_tests)
+    assert verifier.verify(12, week) == (True, "passed")
+    assert github.requested == [
+        f"exercises/{week}/challenge.py",
+        f"exercises/{week}/practice.py",
+    ]
+
+
+def test_github_repository_reads_pull_request_file_at_head_commit(tmp_path):
+    commit = "a" * 40
+    requests = []
+
+    class Response:
+        def __init__(self, payload):
+            self.payload = json.dumps(payload).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return self.payload
+
+    def open_request(request, timeout):
+        requests.append((request, timeout))
+        if "/pulls/12" in request.full_url:
+            return Response({"head": {"sha": commit}})
+        return Response({
+            "encoding": "base64",
+            "content": base64.b64encode(b"student code\n").decode(),
+        })
+
+    repository = GitHubRepository(
+        GitHubRunner(tmp_path, token="token", executable="gh", opener=open_request)
+    )
+
+    assert repository.pull_request_file(
+        "teacher/course", 12, "exercises/week_03_functions/challenge.py"
+    ) == "student code\n"
+    contents_request = requests[1][0]
+    assert urlparse(contents_request.full_url).path.endswith(
+        "/contents/exercises/week_03_functions/challenge.py"
+    )
+    assert parse_qs(urlparse(contents_request.full_url).query) == {"ref": [commit]}
