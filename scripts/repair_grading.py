@@ -32,13 +32,27 @@ def _needs_grading(pr: dict) -> bool:
 
 
 def _toggle_repair_marker(body: str) -> str:
-    """Edit hidden PR body metadata to emit a pull_request_target edited event."""
+    """Edit hidden PR body metadata to emit a pull_request edited event."""
     if _REPAIR_MARKER in body:
         return body.replace(f"\n\n{_REPAIR_MARKER}", "", 1).replace(
             _REPAIR_MARKER, "", 1
         )
     visible_body = body.rstrip()
     return f"{visible_body}\n\n{_REPAIR_MARKER}" if visible_body else _REPAIR_MARKER
+
+
+def _trigger_grading(api, repository: str, pull_request: dict) -> None:
+    """Update the PR base from main, then edit it to queue its grading workflow."""
+    number = int(pull_request.get("number") or pull_request.get("id"))
+    base_ref = pull_request.get("baseRefName") or pull_request.get("base", {}).get("ref")
+    if not base_ref:
+        raise ValueError(f"Pull request #{number} does not have a base branch.")
+    api.merge_branch(repository, base_ref, "main")
+    api.request(
+        f"repos/{repository}/pulls/{number}",
+        "PATCH",
+        {"body": _toggle_repair_marker(pull_request.get("body") or "")},
+    )
 
 
 def main() -> int:
@@ -90,20 +104,18 @@ def main() -> int:
         for pr in candidates:
             number = int(pr.get("number") or pr.get("id"))
             if args.dry_run:
-                logger.info(f"[Dry Run] Would re-trigger Grading for PR #{number}.")
+                logger.info(f"[Dry Run] Would sync PR #{number}'s base from main and re-trigger Grading.")
                 continue
-            body = pr.get("body") or ""
             try:
-                api.request(
-                    f"repos/{args.repo}/pulls/{number}",
-                    "PATCH",
-                    {"body": _toggle_repair_marker(body)},
-                )
+                _trigger_grading(api, args.repo, pr)
+            except ValueError as error:
+                logger.error(str(error))
+                return 1
             except GitHubRequestError as error:
                 logger.error(f"Could not re-trigger Grading for PR #{number}: {error}")
                 return 1
             logger.success(
-                f"Triggered Grading for PR #{number}; check the Actions run for its result."
+                f"Updated base and triggered Grading for PR #{number}; check the Actions run for its result."
             )
     return 0
 

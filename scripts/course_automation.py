@@ -10,6 +10,7 @@ from pathlib import Path
 
 try:
     from .core.application.config import COURSE_REPOSITORY
+    from .core.application.logging import LoggerPort
     from .core.application.preflight import (
         EnvironmentGuard,
         GitHubAuthenticationGuard,
@@ -20,6 +21,7 @@ try:
     from .core.setup import setup_container
 except ImportError:  # Direct execution from GitHub Actions.
     from core.application.config import COURSE_REPOSITORY
+    from core.application.logging import LoggerPort
     from core.application.preflight import (
         EnvironmentGuard,
         GitHubAuthenticationGuard,
@@ -68,7 +70,7 @@ def main() -> int:
         course_sync_token=fork_token,
         branches_only=args.branches_only,
     ) as container:
-        logger = container.get(RichLogger)
+        logger = container.get(LoggerPort)
         try:
             container.get(GitHubAuthenticationGuard).require(
                 "GitHub authentication is required for course automation."
