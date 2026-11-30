@@ -167,12 +167,6 @@ successful **Grading** check and no failed Actions checks. Failed grading or
 Actions checks leave a comment and assign the student for follow-up. Instructors
 can also run `python3 -m scripts.review_and_merge` manually.
 
-To retry open submission PRs whose **Grading** check is missing or failed after
-the grading preparation step was integrated, run
-`python3 -m scripts.repair_grading --dry-run` to preview, then
-`python3 -m scripts.repair_grading` to dispatch the current workflow. Use
-`--pr NUMBER` to dispatch grading for one open submission PR.
-
 ### Automatic fork synchronization
 
 Each fork's scheduled workflow uses GitHub's built-in `GITHUB_TOKEN` with
