@@ -8,9 +8,6 @@ on:
       - "requirements.txt"
       - "requirements-dev.txt"
       - "pytest.ini"
-      - "scripts/grading.py"
-      - "scripts/core/application/services/grading.py"
-      - ".github/workflows/grading.yml"
 
 permissions:
   contents: read

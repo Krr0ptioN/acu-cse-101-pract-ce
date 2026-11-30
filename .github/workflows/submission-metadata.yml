@@ -3,6 +3,10 @@ name: Submission PR metadata
 on:
   pull_request_target:
     types: [opened, reopened]
+    paths-ignore:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/**"
 
 permissions:
   issues: write
