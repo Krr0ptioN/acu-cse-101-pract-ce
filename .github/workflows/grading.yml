@@ -1,8 +1,8 @@
 name: Grading
 
 on:
-  # Avoid fork approval queues; grading still uses trusted course code and read-only permissions.
-  pull_request_target:
+  # Fork pull requests receive a read-only token; student checkout is safe on this event.
+  pull_request:
     types: [opened, synchronize, reopened, edited]
     paths:
       - "exercises/**"
@@ -37,6 +37,8 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+      - name: Install trusted grading dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Resolve student submission
         id: submission
         env:
@@ -51,8 +53,6 @@ jobs:
           path: student-submission
           fetch-depth: 1
           persist-credentials: false
-      - name: Install trusted test dependencies
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Prepare student exercises with course tests
         env:
           HEAD_REF: ${{ steps.submission.outputs.head_ref }}
