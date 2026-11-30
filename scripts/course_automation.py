@@ -6,26 +6,29 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 from pathlib import Path
 
 try:
     from .core.application.config import COURSE_REPOSITORY
+    from .core.application.logging import LoggerPort
     from .core.application.preflight import (
         EnvironmentGuard,
         GitHubAuthenticationGuard,
         GitHubAuthenticationRequired,
     )
     from .core.application.services.course_automation import CourseAutomationService
+    from .core.integrations.console.logger import RichLogger
     from .core.setup import setup_container
 except ImportError:  # Direct execution from GitHub Actions.
     from core.application.config import COURSE_REPOSITORY
+    from core.application.logging import LoggerPort
     from core.application.preflight import (
         EnvironmentGuard,
         GitHubAuthenticationGuard,
         GitHubAuthenticationRequired,
     )
     from core.application.services.course_automation import CourseAutomationService
+    from core.integrations.console.logger import RichLogger
     from core.setup import setup_container
 
 
@@ -47,13 +50,14 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_dir = Path(__file__).resolve().parent.parent
+    logger = RichLogger()
     is_pull_request_event = os.environ.get("GITHUB_EVENT_NAME") == "pull_request_target"
     pull_request = {}
     if is_pull_request_event:
         try:
             pull_request = load_pull_request_event(args.repository)
         except (OSError, json.JSONDecodeError, RuntimeError, TypeError) as error:
-            print(f"Pull request event preflight failed: {error}", file=sys.stderr)
+            logger.error(f"Pull request event preflight failed: {error}")
             return 1
 
     fork_token = None if is_pull_request_event else os.environ.get("COURSE_SYNC_TOKEN")
@@ -66,12 +70,13 @@ def main() -> int:
         course_sync_token=fork_token,
         branches_only=args.branches_only,
     ) as container:
+        logger = container.get(LoggerPort)
         try:
             container.get(GitHubAuthenticationGuard).require(
                 "GitHub authentication is required for course automation."
             )
         except GitHubAuthenticationRequired as error:
-            print(f"Error: {error}", file=sys.stderr)
+            logger.error(f"Error: {error}")
             return 1
         service = container.get(CourseAutomationService)
         if is_pull_request_event:
@@ -82,7 +87,7 @@ def main() -> int:
         report = "## Course synchronization\n\n" + "\n".join(
             f"- {repository}: {status}" for repository, status in results
         ) + "\n"
-        print(report)
+        logger.info(report)
         if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(summary, "a") as output:
                 output.write(report)
