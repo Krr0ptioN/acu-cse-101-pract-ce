@@ -12,6 +12,7 @@ try:
         GradingContextResolver,
         SubmissionPreparer,
     )
+    from .core.integrations.console.logger import RichLogger
     from .core.setup import setup_container
 except ImportError:  # Direct execution in GitHub Actions.
     from core.application.preflight import requires_environment
@@ -19,10 +20,14 @@ except ImportError:  # Direct execution in GitHub Actions.
         GradingContextResolver,
         SubmissionPreparer,
     )
+    from core.integrations.console.logger import RichLogger
     from core.setup import setup_container
 
 
-@requires_environment("GH_TOKEN", "PR_NUMBER", "GITHUB_OUTPUT")
+_LOGGER = RichLogger()
+
+
+@requires_environment("GH_TOKEN", "PR_NUMBER", "GITHUB_OUTPUT", on_error=_LOGGER.error)
 def resolve_submission(_args) -> int:
     with setup_container(os.getcwd(), github_token=os.environ["GH_TOKEN"]) as container:
         values = container.get(GradingContextResolver).resolve(os.environ["PR_NUMBER"])
@@ -31,7 +36,7 @@ def resolve_submission(_args) -> int:
     return 0
 
 
-@requires_environment("HEAD_REF")
+@requires_environment("HEAD_REF", on_error=_LOGGER.error)
 def prepare_submission(_args) -> int:
     SubmissionPreparer().prepare(
         Path.cwd(), Path("student-submission"), os.environ["HEAD_REF"]

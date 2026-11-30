@@ -14,6 +14,7 @@ from ...integrations.github.ports import (
     PullRequestReviewRepositoryPort,
 )
 from ...integrations.process.ports import PullRequestVerifierPort
+from ..logging import LoggerPort
 from .course_automation import StudentBranchManager
 
 DEFAULT_COMMENT = "Thank you, good job."
@@ -29,11 +30,13 @@ class PullRequestReviewService:
         *,
         api: PullRequestReviewRepositoryPort,
         verifier: PullRequestVerifierPort,
+        logger: LoggerPort,
         comment: Annotated[str, Inject(config="review_comment")] = DEFAULT_COMMENT,
     ):
         self.repository = repository
         self.api = api
         self.verifier = verifier
+        self.logger = logger
         self.comment = comment
 
     @staticmethod
@@ -80,10 +83,10 @@ class PullRequestReviewService:
         try:
             StudentBranchManager(self.api).ensure(self.repository, expected)
             self.api.update_pull_request_base(self.repository, number, expected)
-            print(f"  Re-routed base branch from '{current}' to '{expected}'")
+            self.logger.success(f"Re-routed base branch from '{current}' to '{expected}'")
             return True
         except (GitHubRequestError, RuntimeError, ValueError) as error:
-            print(f"  Failed to re-route base branch to '{expected}': {error}")
+            self.logger.error(f"Failed to re-route base branch to '{expected}': {error}")
             return False
 
     def _github_action(self, action: Callable[[], object]) -> bool:
@@ -91,7 +94,7 @@ class PullRequestReviewService:
             action()
             return True
         except (GitHubRequestError, OSError, RuntimeError, ValueError) as error:
-            print(f"  GitHub action failed: {error}")
+            self.logger.error(f"GitHub action failed: {error}")
             return False
 
     def approve(self, number: int, message: str) -> bool:
@@ -120,8 +123,27 @@ class PullRequestReviewService:
         title = pr.get("title", "")
         author = pr.get("author", {}).get("login") or pr.get("user", {}).get("login", "")
         current_base = pr.get("baseRefName") or pr.get("base", {}).get("ref", "")
-        print(f"\n{'-' * 60}\nProcessing PR #{number}: {title}")
-        print(f"  Author: {author} | Base: {current_base}")
+        with self.logger.group(f"Processing PR #{number}: {title}"):
+            self.logger.info(f"Author: {author} | Base: {current_base}")
+            return self._process_pull_request(
+                pr,
+                number,
+                author,
+                current_base,
+                dry_run=dry_run,
+                require_ci=require_ci,
+            )
+
+    def _process_pull_request(
+        self,
+        pr: dict,
+        number: int,
+        author: str,
+        current_base: str,
+        *,
+        dry_run: bool,
+        require_ci: bool,
+    ) -> bool:
         username = self._resolve_student_login(author)
         if not username:
             return False
@@ -129,31 +151,32 @@ class PullRequestReviewService:
             return False
         week = self.submission_week(pr)
         if not week:
-            print(f"  Could not detect exercise week for PR #{number}; skipping.")
+            self.logger.warning(f"Could not detect exercise week for PR #{number}; skipping.")
             return False
-        print(f"  Detected submission week: {week}")
+        self.logger.info(f"Detected submission week: {week}")
 
         if self._actions_pending(pr):
-            print(f"  Actions are still running for PR #{number}; leaving it for a later review.")
+            self.logger.warning(
+                f"Actions are still running for PR #{number}; leaving it for a later review."
+            )
             return False
         if not self._verify_submission(
             pr, number, week, username, require_ci=require_ci, dry_run=dry_run
         ):
             return False
         if dry_run:
-            print(f"  [Dry Run] Would approve, comment, and squash merge PR #{number}.")
+            self.logger.info(f"[Dry Run] Would approve, comment, and squash merge PR #{number}.")
             return True
         return self._review_and_merge(number, week, username)
 
-    @staticmethod
-    def _resolve_student_login(author: str) -> str | None:
+    def _resolve_student_login(self, author: str) -> str | None:
         if not author:
-            print("  Error: Could not resolve PR author.")
+            self.logger.error("Could not resolve PR author.")
             return None
         try:
             return StudentIdentity.validate(author)
         except ValueError as error:
-            print(f"  Invalid student login: {error}")
+            self.logger.error(f"Invalid student login: {error}")
             return None
 
     def _verify_submission(
@@ -168,7 +191,7 @@ class PullRequestReviewService:
     ) -> bool:
         status = self.ci_status(pr)
         if status is True:
-            print("  Grading and Actions checks passed.")
+            self.logger.success("Grading and Actions checks passed.")
             return True
         if status is False:
             failed = [
@@ -179,24 +202,24 @@ class PullRequestReviewService:
                 }
             ]
             details = ", ".join(failed) or f"Grading did not pass for `{week}`."
-            print(f"  Failed checks: {details}")
+            self.logger.error(f"Failed checks: {details}")
             if not dry_run:
                 self._request_attention(number, username, week)
             return False
         if require_ci:
-            print(f"  No successful Grading check is available for PR #{number}.")
+            self.logger.warning(f"No successful Grading check is available for PR #{number}.")
             if not dry_run:
                 self._request_attention(number, username, week)
             return False
 
         passed, details = self.verifier.verify(number, week)
         if not passed:
-            print(f"  Tests failed for {week}:")
-            print("\n".join(details.splitlines()[-10:]))
+            self.logger.error(f"Tests failed for {week}:")
+            self.logger.error("\n".join(details.splitlines()[-10:]))
             if not dry_run:
                 self._request_attention(number, username, week)
             return False
-        print("  Local test suite passed.")
+        self.logger.success("Local test suite passed.")
         return True
 
     def _request_attention(self, number: int, username: str, week: str) -> None:
@@ -216,9 +239,9 @@ class PullRequestReviewService:
         self.approve(number, review_message)
         self.comment_on(number)
         if not self.squash_merge(number):
-            print(f"  Failed to squash merge PR #{number}.")
+            self.logger.error(f"Failed to squash merge PR #{number}.")
             return False
-        print(f"  Successfully squashed and merged PR #{number} into '{username}'!")
+        self.logger.success(f"Successfully squashed and merged PR #{number} into '{username}'!")
         return True
 
     def process_many(
@@ -229,17 +252,18 @@ class PullRequestReviewService:
         require_ci: bool = False,
     ) -> int:
         if not pull_requests:
-            print(f"No open pull requests found in {self.repository}.")
+            self.logger.info(f"No open pull requests found in {self.repository}.")
             return 0
-        print(f"Found {len(pull_requests)} open pull request(s) in {self.repository}.")
+        self.logger.info(f"Found {len(pull_requests)} open pull request(s) in {self.repository}.")
         successes = sum(
             self.process(pr, dry_run=dry_run, require_ci=require_ci)
             for pr in pull_requests
         )
         failures = len(pull_requests) - successes
-        print(f"\n=== Summary ===\nMerged / Verified: {successes}")
-        if failures:
-            print(f"Failed / Skipped: {failures}")
+        with self.logger.group("Summary"):
+            self.logger.success(f"Merged / Verified: {successes}")
+            if failures:
+                self.logger.warning(f"Failed / Skipped: {failures}")
         return int(failures > 0)
 
 
