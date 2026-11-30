@@ -1,0 +1,31 @@
+name: Submission PR metadata
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+    paths-ignore:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/**"
+
+permissions:
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: submission-metadata-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  metadata:
+    if: >-
+      github.repository == 'Krr0ptioN/acu-cse-101-pract-ce' &&
+      startsWith(github.event.pull_request.head.ref, 'submit/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set submission PR metadata
+        uses: Krr0ptioN/acu-cse-101-actions/acu-101-actions@v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          label: submission
