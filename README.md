@@ -145,19 +145,27 @@ repository alone cannot replace a process already running in a student Codespace
 ## Instructor automation and student submissions
 
 The **Sync course and prepare student branches** GitHub Action runs on pushes to
-course `main`, every Monday at **14:30 Istanbul time** (11:30 UTC), and by manual dispatch. It creates a persistent branch
-named after each fork owner's GitHub username. Existing student branches are
-never reset. It also redirects older `submit/week_*` PRs from `main` to the
-student's username branch.
+course `main`, every Monday at **14:30 Istanbul time**, and by manual dispatch.
+It creates a persistent branch named after each fork owner's GitHub username,
+merges course `main` into all valid student branches except `main` and
+`workspace`, and dispatches `course-sync.yml` in each student fork. Existing
+student branches are never reset. It also redirects older `submit/week_*` PRs
+from `main` to the student's username branch.
 
 Submissions contain only the selected week's exercise folder. The Submit action
 opens a PR from `student:submit/week_03_functions` into
 `Krr0ptioN/acu-cse-101-pract-ce:student`. Instructor merges retain each student's
-work on that branch. Automated grading uses the published course tests and the
-bundled TA action, with results in the Actions job summary. Read-only fork tokens
-may prevent posting a PR comment; they do not prevent grading. Instructors and
-TAs can also use `python3 scripts/review_and_merge.py` to automatically batch-review,
-test, and squash-merge passing submissions into student branches.
+work on that branch. The workflow named **Grading** runs automatically for
+submission PR changes. It uses the grading action from
+`Krr0ptioN/acu-cse-101-actions`; that repository also contains the
+`acu-101-actions` metadata action, which assigns the author, applies the
+`submission` label, and requests review from the course repository owner.
+
+**Daily Submission Review** runs at 06:00 Europe/Istanbul and processes one of
+seven stable PR-number buckets each day. It merges only submissions with a
+successful **Grading** check and no failed Actions checks. Failed grading or
+Actions checks leave a comment and assign the student for follow-up. Instructors
+can also run `python3 -m scripts.review_and_merge` manually.
 
 ### Automatic fork synchronization
 
@@ -168,11 +176,11 @@ push rejection fails the run instead of being hidden behind a success message.
 Repository metadata permission flags are not used to reject installation tokens.
 
 The course repository's workflow provisions username branches and routes PRs.
-It delegates normal fork updates to the workflow running inside each fork, since
-its own token cannot write other repositories. For instructor-managed deployments
-only, an optional `COURSE_SYNC_TOKEN` can authorize central writes to forks that
-have already granted that credential access. That is not required for student
-fork workflows.
+On every push to course `main`, it dispatches the sync workflow running inside
+each fork because its built-in token cannot write to other repositories. This
+central dispatch requires a `COURSE_SYNC_TOKEN` that can access the student
+forks; the workflow inside each fork then uses its own `GITHUB_TOKEN` to update
+that fork.
 
 The workflow merges course `main` into each fork's `main` and `workspace`,
 preferring existing student content when edits overlap. New files and weeks are

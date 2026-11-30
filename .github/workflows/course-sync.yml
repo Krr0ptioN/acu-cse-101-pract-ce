@@ -30,6 +30,7 @@ jobs:
         with:
           repository: Krr0ptioN/acu-cse-101-pract-ce
           ref: main
+          fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -38,7 +39,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.COURSE_SYNC_TOKEN || github.token }}
         run: gh auth setup-git
-      - name: Sync forks and route submissions
+      - name: Sync student branches, forks, and submissions
         env:
           GH_TOKEN: ${{ github.token }}
           COURSE_SYNC_TOKEN: ${{ secrets.COURSE_SYNC_TOKEN }}
