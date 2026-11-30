@@ -14,8 +14,15 @@ This repository is aligned with the textbook **_Think Python_ by Allen B. Downey
 Click the **Fork** button at the top-right of this repository page to create your personal copy under your GitHub account.
 
 ### Step 2: Open in GitHub Codespaces
-In your forked repository, click the green **Code** button, select the **Codespaces** tab, and click **Create codespace on main**.
-*(Everything is pre-installed for you: Python 3.12, VS Code extensions, test runners, and auto-save).*
+
+- **First Time Only**: In your forked repository, click the green **Code** button, select the **Codespaces** tab, and click **Create codespace on main**. *(Everything is pre-installed: Python 3.12, VS Code extensions, test runners, and auto-save).*
+- **For All Future Sessions (Do NOT Create a New Codespace!)**:
+  - **Do NOT click "Create codespace on main" again.** Recreating codespaces wastes time rebuilding and can cause you to hit Codespaces usage limits.
+  - Simply resume your existing codespace in one of two ways:
+    1. Go directly to **[github.com/codespaces](https://github.com/codespaces)** and click your existing codespace.
+    2. Or on your fork repository, click **Code → Codespaces**, and click the **name of your existing codespace** (e.g. *cautious-spoon-xyz*).
+    3. *Tip*: Bookmark your codespace URL in your browser for 1-click access anytime!
+  - **Getting New Weekly Exercises**: You do **not** need to create a new codespace when new weekly exercises are released! When your existing codespace runs, it automatically checks for and downloads new course materials every 5 minutes in the background. You can also trigger an immediate check anytime by clicking **Course Tasks → Sync Course** in the bottom status bar.
 
 ### Step 3: Start Coding & Check
 1. Open the current week's folder in the left sidebar: [`exercises/week_01_intro/practice.py`](exercises/week_01_intro/practice.py).
@@ -25,6 +32,7 @@ In your forked repository, click the green **Code** button, select the **Codespa
    - **`Submit`** sends your practice work to the TAs after your tests pass.
    - **`Sync Course`** downloads newly released weekly exercises.
    - **`Play`** runs the Python file currently open in the editor.
+   - **`Open Interactive Slides`** serves the interactive lecture and review slides locally at port 8000.
 
 ---
 
@@ -96,21 +104,22 @@ customizations outside `/workspaces` may not.
 
 ## 📅 Course Curriculum & Progressive Weekly Releases
 
+> [!NOTE]
+> **Current Course Progress:** Weeks 01–08 and Midterm I Review are complete. [**Week 09: File Reading, Writing and Exceptions**](exercises/week_09_files/), [**Week 10: Classes, Objects and 2D Geometry**](exercises/week_10_classes_objects/), and [**Week 11: Classes and Functions**](exercises/week_11_classes_functions/) are released with in-class practice and graded challenges. Interactive review slides are accessible via `docs/` or the **Course Tasks → Open Interactive Slides** action.
+
 Exercises are released progressively week by week. Each week's challenge folder is kept in an independent release module:
 
 | Week | Directory | Think Python Chapters | Topic Summary | Status |
 |:---:|:---|:---|:---|:---:|
 | **01** | [`exercises/week_01_intro/`](exercises/week_01_intro/) | Ch. 1 & 2 | The Way of the Program & Basic Arithmetic | **Released** |
-| **02** | `exercises/week_02_variables/` | Ch. 2 | Variables, Expressions and Statements | *Weekly Release* |
-| **03** | `exercises/week_03_functions/` | Ch. 3 | Functions, Parameters and Return Values | *Weekly Release* |
-| **04** | `exercises/week_04_conditionals_recursion/` | Ch. 5 | Conditionals, Booleans & Recursion | *Weekly Release* |
-| **05** | `exercises/week_05_iteration/` | Ch. 7 | Iteration, Loops, Newton's Square Root | *Weekly Release* |
-| **06** | `exercises/week_06_strings_lists/` | Ch. 8 & 10 | Strings, Indexing, Slicing & Lists | *Weekly Release* |
-| **07** | *Midterm I Review* | Ch. 1–10 | Comprehensive Practice Review | *In Class* |
-| **08** | `exercises/week_08_dictionaries_tuples/` | Ch. 11 & 12 | Dictionaries and Tuples | *Weekly Release* |
-| **09** | `exercises/week_09_files/` | Ch. 14 | File Reading, Writing and Exceptions | *Weekly Release* |
-| **10** | `exercises/week_10_classes_objects/` | Ch. 15 | Classes, Objects and 2D Geometry | *Weekly Release* |
-| **11** | `exercises/week_11_classes_functions/` | Ch. 16 | Classes, Time and Pure Functions | *Weekly Release* |
+| **02** | [`exercises/week_02_variables/`](exercises/week_02_variables/) | Ch. 2 | Variables, Expressions and Statements | **Released** |
+| **03** | [`exercises/week_03_functions/`](exercises/week_03_functions/) | Ch. 3 | Functions, Parameters and Return Values | **Released** |
+| **04–05** | [`exercises/week_04_conditions_loops_recursion/`](exercises/week_04_conditions_loops_recursion/) | Ch. 5 & 7 | Conditions, Boolean Expressions, for / while Loops & Simple Recursion | **Released together** |
+| **06–08** | [`exercises/week_06_strings_lists_tuples_dicts/`](exercises/week_06_strings_lists_tuples_dicts/) | Ch. 8, 10, 11 & 12 | Strings, Lists, Tuples & Dictionaries | **Released together** |
+| **07** | [`docs/cse101/`](docs/cse101/) | Ch. 1–10 | Midterm I Comprehensive Review & Interactive Slides | **Completed in Class** |
+| **09** | [`exercises/week_09_files/`](exercises/week_09_files/) | Ch. 14 | File Reading, Writing and Exceptions | **Released** |
+| **10** | [`exercises/week_10_classes_objects/`](exercises/week_10_classes_objects/) | Ch. 15 | Classes, Objects and 2D Geometry | **Released** |
+| **11** | [`exercises/week_11_classes_functions/`](exercises/week_11_classes_functions/) | Ch. 16 | Classes, Time and Pure Functions | **Released** |
 | **12** | `exercises/week_12_classes_methods/` | Ch. 17 | Object-Oriented Methods & Operator Overloading | *Weekly Release* |
 | **13** | `exercises/week_13_inheritance/` | Ch. 18 | Inheritance & Card Deck Polymorphism | *Weekly Release* |
 | **14** | *Midterm II Review* | Ch. 11–18 | Comprehensive OOP & Data Structures Review | *In Class* |
@@ -136,17 +145,27 @@ repository alone cannot replace a process already running in a student Codespace
 ## Instructor automation and student submissions
 
 The **Sync course and prepare student branches** GitHub Action runs on pushes to
-course `main`, every Monday at **14:30 Istanbul time** (11:30 UTC), and by manual dispatch. It creates a persistent branch
-named after each fork owner's GitHub username. Existing student branches are
-never reset. It also redirects older `submit/week_*` PRs from `main` to the
-student's username branch.
+course `main`, every Monday at **14:30 Istanbul time**, and by manual dispatch.
+It creates a persistent branch named after each fork owner's GitHub username,
+merges course `main` into all valid student branches except `main` and
+`workspace`, and dispatches `course-sync.yml` in each student fork. Existing
+student branches are never reset. It also redirects older `submit/week_*` PRs
+from `main` to the student's username branch.
 
 Submissions contain only the selected week's exercise folder. The Submit action
 opens a PR from `student:submit/week_03_functions` into
 `Krr0ptioN/acu-cse-101-pract-ce:student`. Instructor merges retain each student's
-work on that branch. Automated grading uses the published course tests and the
-bundled TA action, with results in the Actions job summary. Read-only fork tokens
-may prevent posting a PR comment; they do not prevent grading.
+work on that branch. The workflow named **Grading** runs automatically for
+submission PR changes. It uses the grading action from
+`Krr0ptioN/acu-cse-101-actions`; that repository also contains the
+`acu-101-actions` metadata action, which assigns the author, applies the
+`submission` label, and requests review from the course repository owner.
+
+**Daily Submission Review** runs at 06:00 Europe/Istanbul and processes one of
+seven stable PR-number buckets each day. It merges only submissions with a
+successful **Grading** check and no failed Actions checks. Failed grading or
+Actions checks leave a comment and assign the student for follow-up. Instructors
+can also run `python3 -m scripts.review_and_merge` manually.
 
 ### Automatic fork synchronization
 
@@ -157,11 +176,11 @@ push rejection fails the run instead of being hidden behind a success message.
 Repository metadata permission flags are not used to reject installation tokens.
 
 The course repository's workflow provisions username branches and routes PRs.
-It delegates normal fork updates to the workflow running inside each fork, since
-its own token cannot write other repositories. For instructor-managed deployments
-only, an optional `COURSE_SYNC_TOKEN` can authorize central writes to forks that
-have already granted that credential access. That is not required for student
-fork workflows.
+On every push to course `main`, it dispatches the sync workflow running inside
+each fork because its built-in token cannot write to other repositories. This
+central dispatch requires a `COURSE_SYNC_TOKEN` that can access the student
+forks; the workflow inside each fork then uses its own `GITHUB_TOKEN` to update
+that fork.
 
 The workflow merges course `main` into each fork's `main` and `workspace`,
 preferring existing student content when edits overlap. New files and weeks are

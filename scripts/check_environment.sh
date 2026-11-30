@@ -41,12 +41,29 @@ else
     if ! timeout 8s "$PYTHON" -c '
 import importlib.metadata as m
 import pytest
-for name, minimum in (("pytest", (8, 0)), ("ruff", (0, 5))):
+for name, minimum in (("pytest", (8, 0, 0)), ("ruff", (0, 5, 0)), ("wireup", (2, 13, 1))):
     version = m.version(name)
-    assert tuple(map(int, version.split(".")[:2])) >= minimum, (name, version)
+    assert tuple(map(int, version.split(".")[:3])) >= minimum, (name, version)
     print(f"OK: {name} {version}")
 '; then
         fail "Course packages are missing or outdated. Run: bash scripts/check_environment.sh --repair"
+    fi
+fi
+
+# Ensure GitHub CLI is available for seamless submissions
+if command -v gh >/dev/null 2>&1; then
+    echo "OK: gh ($(gh --version 2>/dev/null | head -n 1 || echo available))"
+elif [[ "$MODE" == --repair || "$MODE" == --packages ]]; then
+    if command -v apt-get >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+        echo "Installing GitHub CLI (gh)..."
+        (
+            export DEBIAN_FRONTEND=noninteractive
+            curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg 2>/dev/null
+            sudo chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg 2>/dev/null
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null 2>&1
+            sudo apt-get update -qq >/dev/null 2>&1
+            sudo apt-get install -y -qq gh >/dev/null 2>&1
+        ) || true
     fi
 fi
 
