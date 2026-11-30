@@ -71,7 +71,7 @@ class AutoCommitDaemon:
         if git_dir.returncode == 0:
             try:
                 with open(Path(git_dir.stdout.strip()) / "auto_commit.log", "a", encoding="utf-8") as log_file:
-                    now = datetime.datetime.now(datetime.timezone.utc).astimezone()
+                    now = datetime.datetime.now(datetime.UTC).astimezone()
                     log_file.write(f"[{now:%Y-%m-%d %H:%M:%S}] {message}\n")
             except OSError:
                 pass
@@ -124,7 +124,7 @@ class AutoCommitDaemon:
 
     @staticmethod
     def _auto_commit_message(summary: str) -> str:
-        now = datetime.datetime.now(datetime.timezone.utc).astimezone()
+        now = datetime.datetime.now(datetime.UTC).astimezone()
         return f"Auto-save: {summary} ({now:%Y-%m-%d %H:%M:%S})"
 
     def _commit_exercise_changes(self, message: str) -> bool:

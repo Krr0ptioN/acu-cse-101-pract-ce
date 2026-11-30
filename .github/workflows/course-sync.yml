@@ -3,12 +3,20 @@ name: Sync course and prepare student branches
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/**"
   schedule:
     # GitHub cron uses UTC: Monday 11:30 UTC = 14:30 Europe/Istanbul.
     - cron: "30 11 * * 1"
   workflow_dispatch:
   pull_request_target:
     types: [opened, reopened, edited, synchronize]
+    paths-ignore:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/**"
 
 permissions:
   contents: write
