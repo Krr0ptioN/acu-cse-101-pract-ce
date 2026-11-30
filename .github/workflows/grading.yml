@@ -1,7 +1,8 @@
 name: Grading
 
 on:
-  pull_request:
+  # Avoid fork approval queues; grading still uses trusted course code and read-only permissions.
+  pull_request_target:
     types: [opened, synchronize, reopened, edited]
     paths:
       - "exercises/**"

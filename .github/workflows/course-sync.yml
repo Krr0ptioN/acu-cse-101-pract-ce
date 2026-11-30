@@ -6,7 +6,10 @@ on:
     paths-ignore:
       - "scripts/**"
       - "tests/**"
-      - ".github/**"
+      - ".github/actions/setup-python/**"
+      - ".github/workflows/scripts-ci.yml"
+      - ".github/workflows/daily-submission-review.yml"
+      - ".github/workflows/submission-metadata.yml"
   schedule:
     # GitHub cron uses UTC: Monday 11:30 UTC = 14:30 Europe/Istanbul.
     - cron: "30 11 * * 1"
