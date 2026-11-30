@@ -1,9 +1,13 @@
 """Verify class-based fork synchronization and student PR routing."""
 
+from contextlib import contextmanager
+from types import SimpleNamespace
+
 import pytest
 from test_sync_course import git, publish
 from test_sync_course import repos as shared_repos
 
+from scripts.core.application.logging import LoggerPort
 from scripts.core.application.services.course_automation import (
     CourseAutomationService,
     StudentBranchManager,
@@ -15,6 +19,34 @@ from scripts.core.integrations.git.course_sync_repository import CourseSyncRepos
 from scripts.core.integrations.git.repository import GitCommandRunner, StudentWorkspace
 from scripts.core.integrations.github.ports import GitHubRequestError
 from scripts.course_automation import load_pull_request_event
+
+
+def test_course_automation_uses_the_registered_logger_port(monkeypatch):
+    from scripts import course_automation
+
+    requests = []
+
+    class Container:
+        def get(self, service):
+            requests.append(service)
+            if service is LoggerPort:
+                return SimpleNamespace(error=lambda _message: None, info=lambda _message: None)
+            if service is course_automation.GitHubAuthenticationGuard:
+                return SimpleNamespace(require=lambda _message: None)
+            if service is CourseAutomationService:
+                return SimpleNamespace(synchronize=lambda _repository: [])
+            raise AssertionError(f"Unexpected service requested: {service}")
+
+    @contextmanager
+    def fake_setup_container(*_args, **_kwargs):
+        yield Container()
+
+    monkeypatch.setattr(course_automation, "setup_container", fake_setup_container)
+    monkeypatch.setattr("sys.argv", ["course_automation.py"])
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+
+    assert course_automation.main() == 0
+    assert LoggerPort in requests
 
 
 @pytest.fixture
