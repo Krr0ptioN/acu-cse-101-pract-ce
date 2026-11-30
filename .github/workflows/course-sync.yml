@@ -32,9 +32,7 @@ jobs:
           ref: main
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/setup-python
       - name: Configure Git authentication
         env:
           GH_TOKEN: ${{ secrets.COURSE_SYNC_TOKEN || github.token }}
