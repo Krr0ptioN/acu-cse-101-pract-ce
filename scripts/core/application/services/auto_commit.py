@@ -19,6 +19,7 @@ from ...integrations.git.repository import (
     StudentWorkspace,
     WorkspaceLock,
 )
+from ..logging import LoggerPort
 
 WATCH_INTERVAL_SECONDS = 3.0
 COURSE_SYNC_INTERVAL_SECONDS = 300.0
@@ -230,6 +231,13 @@ def provide_auto_commit_daemon(
     repo_dir: Annotated[Path, Inject(config="repo_dir")],
     git: GitCommandRunner,
     workspace: StudentWorkspace,
+    logger: LoggerPort,
     verbose: Annotated[bool, Inject(config="verbose")],
 ) -> AutoCommitDaemon:
-    return AutoCommitDaemon(repo_dir, git=git, workspace=workspace, verbose=verbose)
+    return AutoCommitDaemon(
+        repo_dir,
+        git=git,
+        workspace=workspace,
+        output=logger.info,
+        verbose=verbose,
+    )
