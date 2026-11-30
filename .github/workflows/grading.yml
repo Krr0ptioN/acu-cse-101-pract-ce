@@ -1,6 +1,12 @@
 name: Grading
 
 on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open submission pull request number to grade
+        required: true
+        type: string
   # Avoid fork approval queues; grading still uses trusted course code and read-only permissions.
   pull_request_target:
     types: [opened, synchronize, reopened, edited]
@@ -41,7 +47,7 @@ jobs:
         id: submission
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: python3 scripts/grading.py resolve
       - name: Checkout student exercise snapshot
         uses: actions/checkout@v4
