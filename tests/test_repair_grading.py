@@ -1,6 +1,6 @@
 """Selection rules for the grading recovery command."""
 
-from scripts.repair_grading import _is_submission, _needs_grading
+from scripts.repair_grading import _is_submission, _needs_grading, _toggle_repair_marker
 
 
 def test_only_submission_branch_pull_requests_are_selected():
@@ -16,3 +16,10 @@ def test_grading_is_needed_when_missing_or_unsuccessful():
         {"workflowName": "Grading", "conclusion": "SUCCESS"},
     ]})
     assert not _needs_grading({"statusCheckRollup": [{"workflowName": "Grading", "conclusion": "SUCCESS"}]})
+
+
+def test_repair_marker_toggles_without_changing_visible_body():
+    body = "Submission details"
+    marked = _toggle_repair_marker(body)
+    assert "<!-- grading-repair -->" in marked
+    assert _toggle_repair_marker(marked) == body
