@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Callable, Mapping
 from functools import wraps
 
@@ -31,7 +30,10 @@ class EnvironmentGuard:
         return {name: self.environment[name] for name in names}
 
 
-def requires_environment(*names: str) -> Callable[[Callable[..., int]], Callable[..., int]]:
+def requires_environment(
+    *names: str,
+    on_error: Callable[[str], None] | None = None,
+) -> Callable[[Callable[..., int]], Callable[..., int]]:
     """Stop a CLI entrypoint before its body when required values are absent."""
 
     def decorate(entrypoint: Callable[..., int]) -> Callable[..., int]:
@@ -40,7 +42,13 @@ def requires_environment(*names: str) -> Callable[[Callable[..., int]], Callable
             try:
                 EnvironmentGuard().require(*names)
             except EnvironmentPreflightError as error:
-                print(f"Environment preflight failed: {error}", file=sys.stderr)
+                message = f"Environment preflight failed: {error}"
+                if on_error is None:
+                    import sys
+
+                    print(message, file=sys.stderr)
+                else:
+                    on_error(message)
                 return 1
             return entrypoint(*args, **kwargs)
 
