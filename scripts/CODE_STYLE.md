@@ -65,6 +65,16 @@ def commit_changes(self, changed_lines: list[str], verbose: bool = False) -> boo
 - Use Wireup's `wrap_with_dependencies` only at functions called through a Wireup
   injection site; direct service method calls should receive guards through constructors.
 
+## Logging
+
+- Route workflow and CLI messages through the injected `LoggerPort`; keep message text
+  at the call site and formatting in the Rich console adapter.
+- Use `logger.group(title)` for a cohesive operation such as processing one pull request.
+  Groups may nest and should contain the operation's existing log messages without
+  duplicating status text in the group title.
+- Keep persistent machine-readable outputs and daemon log files plain text; Rich is for
+  terminal presentation only.
+
 ## Behavior and verification
 
 - Treat existing tests as behavior contracts before extracting helpers.

@@ -2,9 +2,11 @@
 
 import json
 import subprocess
+from io import StringIO
 from types import SimpleNamespace
 
 import pytest
+from rich.console import Console
 from test_sync_course import git
 from test_sync_course import repos as shared_repos
 
@@ -15,6 +17,7 @@ from scripts.core.application.services.submission import (
     SubmissionService,
     SubmissionWorkflow,
 )
+from scripts.core.integrations.console.logger import RichLogger
 from scripts.core.integrations.git.repository import (
     GitCommandRunner,
     StudentWorkspace,
@@ -22,6 +25,11 @@ from scripts.core.integrations.git.repository import (
 )
 from scripts.core.integrations.github.repository import GitHubRepository
 from scripts.core.integrations.github.runner import GitHubRunner
+
+
+def quiet_logger():
+    console = Console(file=StringIO(), width=100)
+    return RichLogger(console=console, error_console=console)
 
 
 @pytest.fixture
@@ -110,6 +118,7 @@ def test_submission_targets_username_and_only_includes_selected_week(repos):
         student, git=git_runner, github=github,
         workspace=StudentWorkspace(git_runner),
         lock_factory=WorkspaceLock,
+        logger=quiet_logger(),
     )
 
     service.submit("week_01")
@@ -132,6 +141,7 @@ def test_failed_submission_does_not_create_pr_and_restores_workspace(repos):
         student, git=git_runner, github=FakeSubmissionGitHub(fail=True),
         workspace=StudentWorkspace(git_runner),
         lock_factory=WorkspaceLock,
+        logger=quiet_logger(),
     )
     with pytest.raises(RuntimeError, match="API unavailable"):
         service.submit("week_01")
