@@ -1,0 +1,62 @@
+name: Legacy Student Branch Grading
+
+on:
+  # Student submissions commonly target username branches that still contain
+  # older workflow files. Keep an event-triggered grader available on those bases.
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: grading-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  grade:
+    if: github.repository == 'Krr0ptioN/acu-cse-101-pract-ce' && github.event.pull_request.base.ref != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted course action and tests
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install trusted grading dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Resolve student submission
+        id: submission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 scripts/grading.py resolve
+      - name: Checkout student exercise snapshot
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.submission.outputs.head_repo }}
+          ref: ${{ steps.submission.outputs.head_sha }}
+          path: student-submission
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Prepare student exercises with course tests
+        env:
+          HEAD_REF: ${{ steps.submission.outputs.head_ref }}
+        run: python3 scripts/grading.py prepare
+      - name: Run Grading action
+        uses: Krr0ptioN/acu-cse-101-actions@v1
+        with:
+          github-token: ${{ github.token }}
+          pull-request-number: ${{ steps.submission.outputs.pull_number }}
+          week: auto
+          record-submission-branch: "false"

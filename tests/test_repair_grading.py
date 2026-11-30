@@ -5,6 +5,7 @@ from scripts.repair_grading import (
     _is_submission,
     _needs_grading,
     _repair_candidates,
+    _submission_body,
     _toggle_repair_marker,
     _trigger_grading,
 )
@@ -25,38 +26,99 @@ def test_grading_is_needed_when_missing_or_unsuccessful():
     assert not _needs_grading({"statusCheckRollup": [{"workflowName": "Grading", "conclusion": "SUCCESS"}]})
 
 
-def test_repair_marker_toggles_without_changing_visible_body():
+def test_repair_marker_is_unique_and_preserves_visible_body():
     body = "Submission details"
-    marked = _toggle_repair_marker(body)
-    assert "<!-- grading-repair -->" in marked
-    assert _toggle_repair_marker(marked) == body
+    marked = _toggle_repair_marker(body, nonce=1)
+    assert marked.endswith("\u200b<!-- grading-repair:1 -->")
+    assert marked.startswith(body)
+    assert _toggle_repair_marker(marked, nonce=2) == (
+        f"{body}\n\n\u200b<!-- grading-repair:2 -->"
+    )
+
+
+def test_submission_body_restores_known_automated_submission_template():
+    pr = {"title": "Submission: week_11_classes_functions (ada)", "baseRefName": "ada"}
+    restored = _submission_body(pr, "<!-- grading-repair -->")
+
+    assert restored == (
+        "Automated submission for `week_11_classes_functions`.\n\n"
+        "Local challenge tests passed. Merge into `ada` to retain this student's work."
+    )
 
 
 def test_grading_recovery_edits_pull_request_without_merging_its_base():
     calls = []
 
     class FakeGitHub:
+        def pull_request(self, repository, number):
+            return {
+                "number": number,
+                "title": "Submission: week_03_functions (ada)",
+                "baseRefName": "ada",
+                "head": {"sha": "a" * 40},
+                "body": "Submission",
+            }
+
         def request(self, path, method, data):
             calls.append(("request", path, method, data))
+            return {"updated_at": "2026-11-30T22:00:00Z"}
 
-    _trigger_grading(
+    trigger = _trigger_grading(
         FakeGitHub(),
         "teacher/course",
-        {"number": 12, "body": "Submission"},
+        {"number": 12},
     )
 
     assert calls[0][0:3] == ("request", "repos/teacher/course/pulls/12", "PATCH")
-    assert "<!-- grading-repair -->" in calls[0][3]["body"]
+    assert "<!-- grading-repair:" in calls[0][3]["body"]
+    assert trigger["head_sha"] == "a" * 40
 
 
-def test_grading_recovery_continues_after_a_pull_request_update_error():
+def test_recovery_waits_for_a_new_pull_request_grading_run():
+    class FakeGitHub:
+        def request(self, path, data):
+            assert path == "repos/teacher/course/actions/runs"
+            assert data["head_sha"] == "a" * 40
+            return {"workflow_runs": [{
+                "path": ".github/workflows/ta-grading.yml",
+                "created_at": "2026-11-30T22:00:01Z",
+                "html_url": "https://example.test/run",
+            }]}
+
+    from scripts.repair_grading import _wait_for_grading_run
+
+    run = _wait_for_grading_run(
+        FakeGitHub(), "teacher/course", "a" * 40, "2026-11-30T22:00:00Z"
+    )
+
+    assert run["html_url"] == "https://example.test/run"
+
+
+def test_grading_recovery_continues_after_a_pull_request_update_error(monkeypatch):
+    from scripts import repair_grading
+
+    monkeypatch.setattr(
+        repair_grading,
+        "_wait_for_grading_run",
+        lambda *_args: {"html_url": "https://example.test/run"},
+    )
     calls = []
 
     class FakeGitHub:
+        def pull_request(self, repository, number):
+            return {
+                "number": number,
+                "title": "Submission: week_03_functions (ada)",
+                "baseRefName": "ada",
+                "head": {"sha": "a" * 40},
+                "body": "Submission",
+            }
+
         def request(self, path, method, data):
             if path.endswith("/13"):
                 raise GitHubRequestError(409, "Merge conflict")
             calls.append(("request", path, method, data))
+            return {"updated_at": "2026-11-30T22:00:00Z"}
 
     class Logger:
         def error(self, _message):
@@ -81,3 +143,42 @@ def test_grading_recovery_continues_after_a_pull_request_update_error():
 
     assert result == 1
     assert calls[0][1] == "repos/teacher/course/pulls/14"
+
+
+def test_grading_recovery_retries_after_base_workflow_sync(monkeypatch):
+    from scripts import repair_grading
+
+    results = iter((None, {"html_url": "https://example.test/run"}))
+    monkeypatch.setattr(
+        repair_grading,
+        "_wait_for_grading_run",
+        lambda *_args: next(results),
+    )
+    edits = []
+
+    class FakeGitHub:
+        def pull_request(self, repository, number):
+            return {
+                "number": number,
+                "title": "Submission: week_03_functions (ada)",
+                "baseRefName": "ada",
+                "head": {"sha": "a" * 40},
+                "body": "Submission",
+            }
+
+        def request(self, path, method, data):
+            edits.append(data["body"])
+            return {"updated_at": "2026-11-30T22:00:00Z"}
+
+    class Logger:
+        def error(self, _message):
+            raise AssertionError(_message)
+
+        def info(self, _message):
+            pass
+
+    assert _repair_candidates(
+        FakeGitHub(), "teacher/course", [{"number": 15}], Logger(), dry_run=False
+    ) == 0
+    assert len(edits) == 2
+    assert edits[0] != edits[1]
