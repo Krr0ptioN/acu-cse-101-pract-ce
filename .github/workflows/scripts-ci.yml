@@ -1,0 +1,70 @@
+name: Scripts CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "requirements.txt"
+      - "requirements-dev.txt"
+      - "pytest.ini"
+      - ".github/actions/setup-python/**"
+      - ".github/workflows/scripts-ci.yml"
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "requirements.txt"
+      - "requirements-dev.txt"
+      - "pytest.ini"
+      - ".github/actions/setup-python/**"
+      - ".github/workflows/scripts-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scripts-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python
+        with:
+          include-dev: "true"
+      - name: Lint scripts
+        run: ruff check scripts
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python
+        with:
+          include-dev: "true"
+      - name: Test scripts
+        run: python -m pytest --override-ini testpaths=tests tests
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python
+      - name: Compile scripts
+        run: python -m compileall -q scripts
