@@ -51,15 +51,28 @@ class PullRequestReviewService:
 
     @staticmethod
     def ci_status(pr: dict) -> bool | None:
-        for check in pr.get("statusCheckRollup") or []:
+        checks = pr.get("statusCheckRollup") or []
+        failed = {"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "CANCELLED", "ACTION_REQUIRED"}
+        if any((check.get("conclusion") or "").upper() in failed for check in checks):
+            return False
+
+        grading_checks = []
+        for check in checks:
             name = check.get("name") or check.get("workflowName") or ""
-            conclusion = (check.get("conclusion") or "").upper()
-            if "TA Automated Grading" in name or name == "grade":
-                if conclusion == "SUCCESS":
-                    return True
-                if conclusion in ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE"):
-                    return False
+            if "grading" in name.lower() or name.lower() == "grade":
+                grading_checks.append((check.get("conclusion") or "").upper())
+        if grading_checks:
+            return all(conclusion == "SUCCESS" for conclusion in grading_checks)
         return None
+
+    @staticmethod
+    def _actions_pending(pr: dict) -> bool:
+        pending_states = {"QUEUED", "IN_PROGRESS", "PENDING", "REQUESTED", "WAITING"}
+        return any(
+            not check.get("conclusion")
+            and (check.get("status") or "").upper() in pending_states
+            for check in pr.get("statusCheckRollup") or []
+        )
 
     def route_base(self, number: int, current: str, expected: str) -> bool:
         if current.lower() == expected.lower():
@@ -96,7 +109,13 @@ class PullRequestReviewService:
             lambda: self.api.merge_pull_request(self.repository, number, "squash")
         )
 
-    def process(self, pr: dict, *, dry_run: bool = False) -> bool:
+    def process(
+        self,
+        pr: dict,
+        *,
+        dry_run: bool = False,
+        require_ci: bool = False,
+    ) -> bool:
         number = pr["number"]
         title = pr.get("title", "")
         author = pr.get("author", {}).get("login") or pr.get("user", {}).get("login", "")
@@ -114,7 +133,12 @@ class PullRequestReviewService:
             return False
         print(f"  Detected submission week: {week}")
 
-        if not self._verify_submission(pr, number, week):
+        if self._actions_pending(pr):
+            print(f"  Actions are still running for PR #{number}; leaving it for a later review.")
+            return False
+        if not self._verify_submission(
+            pr, number, week, username, require_ci=require_ci, dry_run=dry_run
+        ):
             return False
         if dry_run:
             print(f"  [Dry Run] Would approve, comment, and squash merge PR #{number}.")
@@ -132,17 +156,60 @@ class PullRequestReviewService:
             print(f"  Invalid student login: {error}")
             return None
 
-    def _verify_submission(self, pr: dict, number: int, week: str) -> bool:
-        if self.ci_status(pr) is True:
-            print("  CI Automated Grading passed.")
+    def _verify_submission(
+        self,
+        pr: dict,
+        number: int,
+        week: str,
+        username: str,
+        *,
+        require_ci: bool,
+        dry_run: bool,
+    ) -> bool:
+        status = self.ci_status(pr)
+        if status is True:
+            print("  Grading and Actions checks passed.")
             return True
+        if status is False:
+            failed = [
+                check.get("name") or check.get("workflowName") or "GitHub Actions check"
+                for check in pr.get("statusCheckRollup") or []
+                if (check.get("conclusion") or "").upper() in {
+                    "FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "CANCELLED", "ACTION_REQUIRED"
+                }
+            ]
+            details = ", ".join(failed) or f"Grading did not pass for `{week}`."
+            print(f"  Failed checks: {details}")
+            if not dry_run:
+                self._request_attention(number, username, week)
+            return False
+        if require_ci:
+            print(f"  No successful Grading check is available for PR #{number}.")
+            if not dry_run:
+                self._request_attention(number, username, week)
+            return False
+
         passed, details = self.verifier.verify(number, week)
         if not passed:
             print(f"  Tests failed for {week}:")
             print("\n".join(details.splitlines()[-10:]))
+            if not dry_run:
+                self._request_attention(number, username, week)
             return False
         print("  Local test suite passed.")
         return True
+
+    def _request_attention(self, number: int, username: str, week: str) -> None:
+        self._github_action(
+            lambda: self.api.assign_pull_request(self.repository, number, [username])
+        )
+        self._github_action(lambda: self.api.comment_on_pull_request(
+            self.repository,
+            number,
+            f"Automated grading or an Actions check did not pass for `{week}`. "
+            "Please review the failed checks, fix the exercise, and push an update. "
+            "This submission will remain open until grading passes.",
+        ))
 
     def _review_and_merge(self, number: int, week: str, username: str) -> bool:
         review_message = f"Reviewed: All automated tests for `{week}` passed successfully. Well done!"
@@ -154,12 +221,21 @@ class PullRequestReviewService:
         print(f"  Successfully squashed and merged PR #{number} into '{username}'!")
         return True
 
-    def process_many(self, pull_requests: list[dict], *, dry_run: bool = False) -> int:
+    def process_many(
+        self,
+        pull_requests: list[dict],
+        *,
+        dry_run: bool = False,
+        require_ci: bool = False,
+    ) -> int:
         if not pull_requests:
             print(f"No open pull requests found in {self.repository}.")
             return 0
         print(f"Found {len(pull_requests)} open pull request(s) in {self.repository}.")
-        successes = sum(self.process(pr, dry_run=dry_run) for pr in pull_requests)
+        successes = sum(
+            self.process(pr, dry_run=dry_run, require_ci=require_ci)
+            for pr in pull_requests
+        )
         failures = len(pull_requests) - successes
         print(f"\n=== Summary ===\nMerged / Verified: {successes}")
         if failures:

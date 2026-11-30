@@ -108,6 +108,9 @@ class FakeGitHub:
             {"ref": ref, "inputs": inputs},
         )
 
+    def branches(self, _repository):
+        return []
+
     def list_forks(self, repository):
         return list(self.pages(f"repos/{repository}/forks"))
 
@@ -139,7 +142,7 @@ def test_existing_main_pr_is_routed_to_username_branch():
     api = FakeGitHub()
     assert SubmissionRouter(api, "teacher/course").route(submission())
     assert ("repos/teacher/course/pulls/3", "PATCH", {"base": "ada"}) in api.calls
-    assert api.calls[-1][2] == {"ref": "main", "inputs": {"pull-request-number": "3"}}
+    assert not any(path.endswith("/dispatches") for path, _method, _data in api.calls)
 
 
 def test_unrelated_author_cannot_route_another_students_pr():
@@ -226,7 +229,7 @@ def test_course_provisions_branches_without_student_fork_secrets():
     service = CourseAutomationService(api, course="teacher/course", synchronizer=NeverSync())
     result = service.synchronize("teacher/course")
     assert api.refs["ada"] == "course-sha"
-    assert "automatic updates run in the fork's own workflow" in result[0][1]
+    assert result[0][1].startswith("BLOCKED: COURSE_SYNC_TOKEN is required")
 
 
 def test_pull_request_event_preflight_checks_target_before_reading_event(monkeypatch):

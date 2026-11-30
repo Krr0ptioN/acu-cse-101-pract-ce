@@ -100,15 +100,28 @@ class GitHubRepository:
             {"ref": f"refs/heads/{branch}", "sha": sha},
         )
 
+    def merge_branch(self, repository: str, base: str, head: str):
+        return self.runner.request(
+            f"repos/{repository}/merges", "POST", {"base": base, "head": head}
+        )
+
+    def dispatch_workflow(
+        self, repository: str, workflow: str, ref: str, inputs: dict[str, str]
+    ):
+        return self.runner.request(
+            f"repos/{repository}/actions/workflows/{workflow}/dispatches", "POST",
+            {"ref": ref, "inputs": inputs},
+        )
+
     def update_pull_request_base(self, repository: str, number: int, base: str):
         return self.runner.request(
             f"repos/{repository}/pulls/{number}", "PATCH", {"base": base}
         )
 
-    def dispatch_workflow(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]):
+    def assign_pull_request(self, repository: str, number: int, assignees: list[str]):
         return self.runner.request(
-            f"repos/{repository}/actions/workflows/{workflow}/dispatches", "POST",
-            {"ref": ref, "inputs": inputs},
+            f"repos/{repository}/issues/{number}/assignees", "POST",
+            {"assignees": assignees},
         )
 
     def actions_permissions(self, repository: str, enabled: bool | None = None):

@@ -50,7 +50,7 @@ class SubmissionRouter:
         self.course = course
         self.branches = branches or StudentBranchManager(api)
 
-    def route(self, pr: dict, *, grade: bool = True) -> bool:
+    def route(self, pr: dict) -> bool:
         head_repo = pr["head"].get("repo")
         if (
             not head_repo
@@ -67,11 +67,6 @@ class SubmissionRouter:
         self.branches.ensure(self.course, login)
         if pr["base"]["ref"] != login:
             self.api.update_pull_request_base(self.course, pr["number"], login)
-        if grade:
-            self.api.dispatch_workflow(
-                self.course, "ta-grading.yml", "main",
-                {"pull-request-number": str(pr["number"])},
-            )
         return True
 
 
@@ -106,7 +101,28 @@ class CourseAutomationService:
         )
         results = self._synchronize_forks(forks, central)
         if central:
+            results.extend(self._synchronize_student_branches())
             results.extend(self._route_open_submissions())
+        return results
+
+    def _synchronize_student_branches(self) -> list[tuple[str, str]]:
+        results = []
+        try:
+            branches = self.api.branches(self.course)
+        except (GitHubRequestError, RuntimeError) as error:
+            return [(self.course, f"FAILED: could not list student branches: {error}")]
+
+        for branch in branches:
+            name = branch.get("name", "")
+            try:
+                login = StudentIdentity.validate(name)
+            except ValueError:
+                continue
+            try:
+                self.api.merge_branch(self.course, login, "main")
+                results.append((login, "student branch updated from main"))
+            except (GitHubRequestError, RuntimeError) as error:
+                results.append((login, f"FAILED: {error}"))
         return results
 
     def _synchronize_forks(
@@ -122,12 +138,22 @@ class CourseAutomationService:
         try:
             self._validate_fork(fork, central)
             self._ensure_student_branch(fork, central)
-            if self._only_prepare_branch(central):
-                return name, "student branch ready; automatic updates run in the fork's own workflow"
+            if central:
+                return self._dispatch_student_fork_sync(name)
+            if self.branches_only:
+                return name, "student branch ready; fork synchronization skipped by --branches-only"
             self._synchronize_fork_repository(name)
             return name, "main and workspace synchronized"
         except (GitHubRequestError, RuntimeError, ValueError) as error:
             return name, f"FAILED: {error}"
+
+    def _dispatch_student_fork_sync(self, repository: str) -> tuple[str, str]:
+        if self.branches_only:
+            return repository, "student branch ready; fork synchronization skipped by --branches-only"
+        if self.fork_api is None:
+            return repository, "BLOCKED: COURSE_SYNC_TOKEN is required to dispatch fork synchronization"
+        self.fork_api.dispatch_workflow(repository, "course-sync.yml", "main", {})
+        return repository, "course sync workflow dispatched in student fork"
 
     def _validate_fork(self, fork: dict, central: bool) -> None:
         if not central and not GitHubRepositoryMetadata(fork).has_parent(self.course):
@@ -136,9 +162,6 @@ class CourseAutomationService:
     def _ensure_student_branch(self, fork: dict, central: bool) -> None:
         if central:
             self.branches.ensure(self.course, fork["owner"]["login"])
-
-    def _only_prepare_branch(self, central: bool) -> bool:
-        return self.branches_only or (central and self.fork_api is None)
 
     def _synchronize_fork_repository(self, name: str) -> None:
         with tempfile.TemporaryDirectory(prefix="course-fork-sync-") as directory:
@@ -151,8 +174,7 @@ class CourseAutomationService:
         results = []
         for pr in self.api.open_pull_requests(self.course):
             try:
-                owner = ((pr["head"].get("repo") or {}).get("owner") or {}).get("login")
-                self.router.route(pr, grade=pr["base"]["ref"] != owner)
+                self.router.route(pr)
             except (GitHubRequestError, ValueError) as error:
                 results.append(("PR #" + str(pr["number"]), f"FAILED: {error}"))
         return results

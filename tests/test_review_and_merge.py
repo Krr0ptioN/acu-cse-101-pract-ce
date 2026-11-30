@@ -68,7 +68,7 @@ def test_detect_submission_week_none():
 def test_check_ci_status():
     assert service().ci_status({"statusCheckRollup": []}) is None
     assert service().ci_status({"statusCheckRollup": [{
-        "workflowName": "ACU CSE 101 - TA Automated Grading", "conclusion": "SUCCESS"
+        "workflowName": "Grading", "conclusion": "SUCCESS"
     }]}) is True
     assert service().ci_status({"statusCheckRollup": [{
         "name": "grade", "conclusion": "FAILURE"
