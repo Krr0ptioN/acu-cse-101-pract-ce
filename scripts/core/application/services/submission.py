@@ -11,6 +11,7 @@ from typing import Annotated
 from wireup import Inject, injectable
 
 from ...application.config import COURSE_REPOSITORY
+from ...application.logging import LoggerPort
 from ...domain.identity import StudentIdentity
 from ...integrations.git.ports import (
     LocalGitRepositoryPort,
@@ -158,12 +159,14 @@ class SubmissionService:
                  github: SubmissionRepositoryPort,
                  workspace: StudentWorkspacePort,
                  lock_factory: WorkspaceLockFactoryPort,
+                 logger: LoggerPort,
                  course: str = COURSE_REPOSITORY):
         self.repo_dir = Path(repo_dir)
         self.git = git
         self.github = github
         self.workspace = workspace
         self.lock_factory = lock_factory
+        self.logger = logger
         self.course = course
         self.catalog = ExerciseCatalog(self.repo_dir, self.git, self.github)
 
@@ -214,7 +217,7 @@ class SubmissionService:
         self.github.configure_git(username)
 
     def _announce_submission(self, username: str, branch_name: str, target_base: str) -> None:
-        print(f"Preparing {username}:{branch_name} → {self.course}:{target_base}")
+        self.logger.info(f"Preparing {username}:{branch_name} → {self.course}:{target_base}")
 
     def _fetch_submission_sources(self, username: str, target_base: str) -> None:
         self.git.checked(["fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"], self.repo_dir)
@@ -232,7 +235,7 @@ class SubmissionService:
         ], self.repo_dir)
         changed = self.git.checked(["diff", "--cached", "--name-only"], self.repo_dir).stdout.strip()
         if not changed:
-            print("This week's files already match your course branch; nothing new to submit.")
+            self.logger.info("This week's files already match your course branch; nothing new to submit.")
             return False
         self.git.checked(["commit", "-m", f"Submission: {week}"], self.repo_dir)
         return True
@@ -262,7 +265,7 @@ class SubmissionService:
             pr = existing[0]
             if pr["base"]["ref"] != target_base and target_base == username:
                 self.github.update_pull_request_base(self.course, pr["number"], username)
-            print(f"Submission updated: {pr['html_url']}")
+            self.logger.success(f"Submission updated: {pr['html_url']}")
             return
         body = (
             f"Automated submission for `{week}`.\n\nLocal challenge tests passed. "
@@ -272,7 +275,7 @@ class SubmissionService:
             self.course, f"Submission: {week} ({username})",
             f"{username}:{branch_name}", target_base, body,
         )
-        print(f"Submission successful: {created['html_url']}")
+        self.logger.success(f"Submission successful: {created['html_url']}")
 
 
 @injectable
