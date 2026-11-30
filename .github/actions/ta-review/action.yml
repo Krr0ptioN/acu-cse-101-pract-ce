@@ -1,0 +1,27 @@
+name: "ACU CSE 101 TA Review & Grading Action"
+description: "Compatibility wrapper for older grading workflows."
+inputs:
+  github-token:
+    description: "GitHub token used by the grading action."
+    required: true
+  pull-request-number:
+    description: "Pull request number to grade."
+    required: false
+  week:
+    description: "Week to grade, or auto to detect it from the pull request."
+    required: false
+    default: auto
+  record-submission-branch:
+    description: "Whether to record the submission branch."
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Run maintained course grading action
+      uses: Krr0ptioN/acu-cse-101-actions@v1
+      with:
+        github-token: ${{ inputs.github-token }}
+        pull-request-number: ${{ inputs.pull-request-number }}
+        week: ${{ inputs.week }}
+        record-submission-branch: ${{ inputs.record-submission-branch }}

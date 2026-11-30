@@ -2,7 +2,15 @@
 
 import sys
 
-from scripts import grading
+from scripts import grading, prepare_grading
+
+
+def test_legacy_prepare_grading_entrypoint_delegates_to_current_implementation(monkeypatch):
+    calls = []
+    monkeypatch.setattr(prepare_grading, "prepare_submission", lambda args: calls.append(args) or 0)
+
+    assert prepare_grading.main() == 0
+    assert calls == [None]
 
 
 def test_prepare_command_checks_head_ref_before_preparing(monkeypatch, capsys):
