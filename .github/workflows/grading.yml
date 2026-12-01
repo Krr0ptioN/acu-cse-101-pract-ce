@@ -1,4 +1,5 @@
 name: Grading
+run-name: "Grade submission PR #${{ inputs.pull_request_number || github.event.pull_request.number }}"
 
 on:
   # Fork pull requests receive a read-only token; student checkout is safe on this event.
@@ -9,18 +10,26 @@ on:
       - "requirements.txt"
       - "requirements-dev.txt"
       - "pytest.ini"
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Submission pull request number
+        required: true
+        type: string
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: grading-main-${{ github.event.pull_request.number || github.ref }}
+  group: grading-main-${{ inputs.pull_request_number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   grade:
-    if: github.repository == 'Krr0ptioN/acu-cse-101-pract-ce' && github.event.pull_request.base.ref == 'main'
+    if: >-
+      github.repository == 'Krr0ptioN/acu-cse-101-pract-ce' &&
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.base.ref == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -43,7 +52,7 @@ jobs:
         id: submission
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ inputs.pull_request_number || github.event.pull_request.number }}
         run: python3 scripts/grading.py resolve
       - name: Checkout student exercise snapshot
         uses: actions/checkout@v4
