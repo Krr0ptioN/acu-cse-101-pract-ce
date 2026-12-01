@@ -13,12 +13,12 @@ def test_legacy_prepare_grading_entrypoint_delegates_to_current_implementation(m
     assert calls == [None]
 
 
-def test_legacy_grading_context_entrypoint_delegates_to_current_implementation(monkeypatch):
+def test_legacy_grading_context_entrypoint_calls_standalone_resolver(monkeypatch):
     calls = []
-    monkeypatch.setattr(grading_context, "resolve_submission", lambda args: calls.append(args) or 0)
+    monkeypatch.setattr(grading_context, "resolve_submission", lambda: calls.append(True) or 0)
 
     assert grading_context.main() == 0
-    assert calls == [None]
+    assert calls == [True]
 
 
 def test_prepare_command_checks_head_ref_before_preparing(monkeypatch, capsys):
