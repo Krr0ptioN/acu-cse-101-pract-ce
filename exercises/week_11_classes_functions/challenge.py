@@ -19,7 +19,7 @@ class Time:
 # Example: time_to_seconds(Time(1, 30, 0)) returns 5400.
 def time_to_seconds(time):
     # TODO: Convert hours, minutes, and seconds into total seconds.
-    pass
+    return time.hour * 3600 + time.minute * 60 + time.second
 
 
 # Challenge 2 (Conversions): Seconds to Time
@@ -27,7 +27,11 @@ def time_to_seconds(time):
 # Example: seconds_to_time(90061) returns Time(1, 1, 1).
 def seconds_to_time(seconds):
     # TODO: Use divmod to separate hours, minutes, and seconds.
-    pass
+    seconds = seconds % 86400
+    minutes, second = divmod(seconds, 60)
+    hour, minute = divmod(minutes,60)
+    return Time(hour, minute, second)
+
 
 
 # Challenge 3 (Pure Functions): Add Times
@@ -35,12 +39,15 @@ def seconds_to_time(seconds):
 # Do not modify t1 or t2.
 def add_times(t1, t2):
     # TODO: Convert to seconds, add, then return a new Time.
-    pass
+    return seconds_to_time(time_to_seconds(t1) + time_to_seconds(t2))
+
 
 
 # Challenge 4 (Modifiers): Increment Time
 # Add seconds to time in place, wrapping at midnight. Return None.
 # Example: increment_time(Time(23, 59, 50), 20) updates it to 00:00:10.
 def increment_time(time, seconds):
-    # TODO: Update the existing object's attributes; do not replace the object.
-    pass
+    new_time = seconds_to_time(time_to_seconds(time) + seconds)
+    time.hour = new_time.hour
+    time.minute = new_time.minute
+    time.second = new_time.second
