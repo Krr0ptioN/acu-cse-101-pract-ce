@@ -149,6 +149,9 @@ class FakeGitHub:
     def open_pull_requests(self, repository, limit=200):
         return list(self.pages(f"repos/{repository}/pulls?state=open"))[:limit]
 
+    def open_pull_requests_for_routing(self, repository):
+        return list(self.pages(f"repos/{repository}/pulls?state=open"))
+
 
 def test_student_branch_is_created_once_and_never_reset():
     api = FakeGitHub()
@@ -183,6 +186,25 @@ def test_unrelated_author_cannot_route_another_students_pr():
     pr["user"]["login"] = "someone-else"
     assert not SubmissionRouter(api, "teacher/course").route(pr)
     assert api.calls == []
+
+
+def test_open_submission_routing_uses_full_pull_request_records():
+    class API(FakeGitHub):
+        def open_pull_requests(self, _repository, _limit=200):
+            pytest.fail("Compact CLI pull request records lack routing metadata")
+
+        def open_pull_requests_for_routing(self, _repository):
+            return [submission()]
+
+    api = API()
+    service = CourseAutomationService(
+        api,
+        course="teacher/course",
+        synchronizer=SimpleNamespace(),
+    )
+
+    assert service._route_open_submissions() == []
+    assert ("repos/teacher/course/pulls/3", "PATCH", {"base": "ada"}) in api.calls
 
 
 @pytest.mark.parametrize("login", ["main", "workspace", "../main", "name/branch"])
