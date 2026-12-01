@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
-_REPAIR_MARKER = re.compile(r"\u200b?<!-- grading-repair(?::\d+)? -->")
-_LEGACY_SUBMISSION_TITLE = re.compile(r"Submission:\s+(week_[^\s(]+)")
+_GRADING_WORKFLOWS = {
+    "main": "grading.yml",
+    "student": "ta-grading.yml",
+}
 
 try:
     from .core.application.checks import latest_status_checks
@@ -39,55 +40,45 @@ def _needs_grading(pr: dict) -> bool:
     )
 
 
-def _submission_body(pull_request: dict, body: str) -> str:
-    """Restore standard text if an earlier repair left only its marker."""
-    if _REPAIR_MARKER.sub("", body).strip():
-        return body
-    match = _LEGACY_SUBMISSION_TITLE.search(pull_request.get("title") or "")
-    base = pull_request.get("baseRefName") or pull_request.get("base", {}).get("ref")
-    if not match or not base:
-        return body
-    return (
-        f"Automated submission for `{match.group(1)}`.\n\n"
-        f"Local challenge tests passed. Merge into `{base}` to retain this student's work."
-    )
-
-
-def _toggle_repair_marker(body: str, nonce: int | None = None) -> str:
-    """Append a unique invisible marker so each update emits a PR event."""
-    visible_body = _REPAIR_MARKER.sub("", body).rstrip()
-    marker = f"\u200b<!-- grading-repair:{nonce or time.time_ns()} -->"
-    return f"{visible_body}\n\n{marker}" if visible_body else marker
-
-
 def _trigger_grading(api, repository: str, pull_request: dict) -> dict:
-    """Edit hidden PR metadata to emit an edited event for its grading workflow."""
+    """Dispatch trusted grading for this PR from the course's default branch."""
     number = int(pull_request.get("number") or pull_request.get("id"))
     current = api.pull_request(repository, number)
-    body = _submission_body(current, current.get("body") or "")
-    updated = api.request(
-        f"repos/{repository}/pulls/{number}",
-        "PATCH",
-        {"body": _toggle_repair_marker(body)},
+    base = current.get("base", {}).get("ref") or current.get("baseRefName")
+    workflow = _GRADING_WORKFLOWS["main" if base == "main" else "student"]
+    requested_at = datetime.now(timezone.utc)
+    api.dispatch_workflow(
+        repository,
+        workflow,
+        "main",
+        {"pull_request_number": str(number)},
     )
-    return {"head_sha": current["head"]["sha"], "updated_at": updated["updated_at"]}
+    return {
+        "workflow": workflow,
+        "pull_request_number": number,
+        "requested_at": requested_at,
+    }
 
 
 def _wait_for_grading_run(
-    api, repository: str, head_sha: str, updated_at: str, timeout: int = 30
+    api, repository: str, workflow: str, pull_request_number: int,
+    requested_at: datetime, timeout: int = 30,
 ):
-    """Return the new PR grading run, or None if GitHub did not queue one."""
-    requested = datetime.fromisoformat(updated_at)
+    """Return the dispatched grading run, or None if GitHub did not queue one."""
     deadline = time.monotonic() + timeout
     while True:
         result = api.request(
             f"repos/{repository}/actions/runs",
-            data={"head_sha": head_sha, "event": "pull_request", "per_page": 100},
+            data={"event": "workflow_dispatch", "per_page": 100},
         )
         for run in result.get("workflow_runs", []):
             path = run.get("path", "").lower()
-            created = datetime.fromisoformat(run["created_at"])
-            if path.endswith(("/grading.yml", "/ta-grading.yml")) and created >= requested:
+            created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+            if (
+                path.endswith(f"/{workflow}")
+                and created >= requested_at
+                and run.get("display_title") == f"Grade submission PR #{pull_request_number}"
+            ):
                 return run
         if time.monotonic() >= deadline:
             return None
@@ -107,17 +98,15 @@ def _repair_candidates(api, repository: str, candidates: list[dict], logger, dry
             logger.error(f"Could not re-trigger Grading for PR #{number}: {error}")
             failures += 1
             continue
-        run = _wait_for_grading_run(api, repository, trigger["head_sha"], trigger["updated_at"])
+        run = _wait_for_grading_run(
+            api,
+            repository,
+            trigger["workflow"],
+            trigger["pull_request_number"],
+            trigger["requested_at"],
+        )
         if run is None:
-            # The first PR edit also lets course-sync copy newly merged workflow
-            # definitions onto the student's base branch. Try once more after that
-            # sync window so the branch's newly available workflow can run.
-            trigger = _trigger_grading(api, repository, pr)
-            run = _wait_for_grading_run(
-                api, repository, trigger["head_sha"], trigger["updated_at"]
-            )
-        if run is None:
-            logger.error(f"PR #{number} was edited twice, but GitHub did not create a new Grading run.")
+            logger.error(f"GitHub did not queue a grading run for PR #{number}.")
             failures += 1
             continue
         logger.info(f"Grading run started for PR #{number}: {run['html_url']}")
