@@ -91,6 +91,10 @@ class GitHubRepository:
             pass
         return list(self.runner.pages(f"repos/{repository}/pulls?state=open"))[:limit]
 
+    def open_pull_requests_for_routing(self, repository: str):
+        """Return full REST PR records required by submission routing."""
+        return list(self.runner.pages(f"repos/{repository}/pulls?state=open"))
+
     def branch_reference(self, repository: str, branch: str):
         return self.runner.request(f"repos/{repository}/git/ref/heads/{branch}")
 
