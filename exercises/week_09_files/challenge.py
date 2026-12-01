@@ -11,9 +11,9 @@ Keep names and parameters unchanged so the automated tests can call them.
 # Return 0 for an empty file.
 # Example: a file containing "a\nb\nc\n" returns 3
 def count_lines(filepath):
-    with open (filepath, "r", encoding="utf-8") as file:
-         lines = file.readlines()
-    return len(lines)
+    # TODO: Open filepath and return the total number of lines
+    with open(filepath, "r", encoding="utf-8") as file:
+        return sum(1 for line in file)
 
 
 # Challenge 2 (File Writing): Write Numbered Lines
@@ -23,12 +23,10 @@ def count_lines(filepath):
 #   1. apple
 #   2. banana
 def write_numbered_lines(filepath, lines):
-     with open(filepath, "w", encoding="utf-8") as file:
-         number=1
-         for text in lines:
-             file.write(f"{number}. {text}\n")
-             number += 1
-
+    # TODO: Write numbered lines to filepath
+    with open(filepath, "w", encoding="utf-8") as file:
+        for number, text in enumerate(lines, start=1):
+            file.write(f"{number}. {text}\n")
 
 
 # Challenge 3 (Searching Files): Find Matching Lines
@@ -38,12 +36,12 @@ def write_numbered_lines(filepath, lines):
 # Example: searching "python" in ["Hello\n", "Python 3\n", "learn python\n"]
 #          returns ["Python 3", "learn python"]
 def find_matching_lines(filepath, keyword):
-    result = []
+    # TODO: Return matching lines stripped of trailing newlines
     with open(filepath, "r", encoding="utf-8") as file:
-        for line in file:
-            if keyword.lower() in line.lower():
-                result.append(line.rstrip("\n"))
-    return result                                   
+        return [
+            line.rstrip("\n")
+            for line in file
+            if keyword.lower() in line.lower()]
 
 
 # Challenge 4 (Exception Handling): Safe Read Integer
@@ -54,26 +52,9 @@ def find_matching_lines(filepath, keyword):
 #           missing file returns default
 #           file containing "hello" returns default
 def safe_read_int(filepath, default=0):
+    # TODO: Safely read and parse an integer from filepath
     try:
-         with open(filepath, "r", encoding="utf-8") as file:
-              return int(file.read().strip())
+        with open(filepath, "r", encoding="utf-8") as file:
+            return int(file.read().strip())
     except (FileNotFoundError, ValueError):
-         return default
-if __name__=="__main__":
-    with open("test.txt", "w", encoding="utf-8") as file:
-     file.write("a\nb\nc\n")
-print(count_lines("test.txt"))   
-
-write_numbered_lines("test.txt", ["apple", "banana"])
-print(open("test.txt", encoding="utf-8").read())
-
-with open("test.txt", "w", encoding="utf-8") as file:  
-     file.write("Hello\nPython 3\nlear python\n")   
-print(find_matching_lines("test.txt", "python"))
-
-with open("test.txt", "w", encoding="utf-8") as file:
-    file.write(" 42 \n")
-print(safe_read_int("test.txt"))
-print(safe_read_int("yok.txt", 5))
-
-
+        return default
