@@ -27,7 +27,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: course-sync-${{ github.repository }}
+  group: course-sync-${{ github.event.pull_request.base.ref || github.ref }}
   cancel-in-progress: false
 
 jobs:
