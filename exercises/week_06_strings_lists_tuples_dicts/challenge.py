@@ -13,8 +13,14 @@ Keep names and parameters unchanged so the automated tests can call them.
 #           count_vowels("Python") returns 1
 #           count_vowels("") returns 0
 def count_vowels(word):
-    # TODO: Return vowel count
-    pass
+    vowels = "aeiou"
+    count = 0
+
+    for letter in word.lower():
+        if letter in vowels:
+            count += 1
+
+    return count
 
 
 # Challenge 2 (Lists): Filter Positive Numbers
@@ -24,8 +30,14 @@ def count_vowels(word):
 #           filter_positives([-1, -2]) returns []
 #           filter_positives([1, 2, 3]) returns [1, 2, 3]
 def filter_positives(numbers):
-    # TODO: Return new list with only positive numbers
-    pass
+    positive_numbers = []
+
+    for number in numbers:
+        if number > 0:
+            positive_numbers.append(number)
+
+    return positive_numbers
+
 
 
 # Challenge 3 (Tuples): Minimum and Maximum
@@ -35,8 +47,16 @@ def filter_positives(numbers):
 #           min_max([42]) returns (42, 42)
 #           min_max([-5, 0, 10]) returns (-5, 10)
 def min_max(numbers):
-    # TODO: Return (smallest, largest) as a tuple
-    pass
+    smallest = numbers[0]
+    largest = numbers[0]
+
+    for number in numbers:
+        if number < smallest:
+            smallest = number
+        if number > largest:
+            largest = number
+
+    return (smallest, largest)
 
 
 # Challenge 4 (Dictionaries): Character Frequency Count
@@ -45,5 +65,13 @@ def min_max(numbers):
 #           count_characters("hello") returns {"h": 1, "e": 1, "l": 2, "o": 1}
 #           count_characters("") returns {}
 def count_characters(text):
-    # TODO: Return character count dictionary
-    pass
+    character_counts = {}
+
+    for character in text:
+        if character in character_counts:
+            character_counts[character] += 1
+        else:
+            character_counts[character] = 1
+
+    return character_counts
+
