@@ -172,7 +172,7 @@ class CourseAutomationService:
 
     def _route_open_submissions(self) -> list[tuple[str, str]]:
         results = []
-        for pr in self.api.open_pull_requests(self.course):
+        for pr in self.api.open_pull_requests_for_routing(self.course):
             try:
                 self.router.route(pr)
             except (GitHubRequestError, ValueError) as error:
