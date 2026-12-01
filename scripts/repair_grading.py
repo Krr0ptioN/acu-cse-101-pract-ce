@@ -12,9 +12,11 @@ _REPAIR_MARKER = re.compile(r"\u200b?<!-- grading-repair(?::\d+)? -->")
 _LEGACY_SUBMISSION_TITLE = re.compile(r"Submission:\s+(week_[^\s(]+)")
 
 try:
+    from .core.application.checks import latest_status_checks
     from .core.application.config import COURSE_REPOSITORY
     from .core.integrations.github.ports import GitHubRequestError
 except ImportError:  # Direct execution by course staff.
+    from core.application.checks import latest_status_checks
     from core.application.config import COURSE_REPOSITORY
     from core.integrations.github.ports import GitHubRequestError
 
@@ -26,7 +28,7 @@ def _is_submission(pr: dict) -> bool:
 
 
 def _needs_grading(pr: dict) -> bool:
-    checks = pr.get("statusCheckRollup") or []
+    checks = latest_status_checks(pr.get("statusCheckRollup") or [])
     grading = [
         check for check in checks
         if "grading" in (check.get("workflowName") or check.get("name") or "").lower()
