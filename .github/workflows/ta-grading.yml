@@ -1,22 +1,31 @@
 name: Legacy Student Branch Grading
+run-name: "Grade submission PR #${{ inputs.pull_request_number || github.event.pull_request.number }}"
 
 on:
   # Student submissions commonly target username branches that still contain
   # older workflow files. Keep an event-triggered grader available on those bases.
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Submission pull request number
+        required: true
+        type: string
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: grading-legacy-${{ github.event.pull_request.number || github.ref }}
+  group: grading-legacy-${{ inputs.pull_request_number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   grade:
-    if: github.repository == 'Krr0ptioN/acu-cse-101-pract-ce' && github.event.pull_request.base.ref != 'main'
+    if: >-
+      github.repository == 'Krr0ptioN/acu-cse-101-pract-ce' &&
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.base.ref != 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,7 +48,7 @@ jobs:
         id: submission
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ inputs.pull_request_number || github.event.pull_request.number }}
         run: python3 scripts/grading.py resolve
       - name: Checkout student exercise snapshot
         uses: actions/checkout@v4
