@@ -85,6 +85,24 @@ def test_check_ci_status():
     }]}) is False
 
 
+def test_ci_status_uses_the_newest_result_for_repeated_checks():
+    pr = {"statusCheckRollup": [
+        {"name": "grade", "conclusion": "SUCCESS", "completedAt": "2026-12-01T04:16:35Z"},
+        {"name": "grade", "conclusion": "FAILURE", "completedAt": "2026-11-30T21:51:01Z"},
+    ]}
+
+    assert service().ci_status(pr) is True
+
+
+def test_pending_old_attempt_does_not_block_newer_completed_check():
+    pr = {"statusCheckRollup": [
+        {"name": "grade", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-01T04:16:35Z"},
+        {"name": "grade", "status": "IN_PROGRESS", "startedAt": "2026-11-30T21:50:00Z"},
+    ]}
+
+    assert service()._actions_pending(pr) is False
+
+
 def test_route_pr_base_already_correct():
     class DummyAPI:
         pass
