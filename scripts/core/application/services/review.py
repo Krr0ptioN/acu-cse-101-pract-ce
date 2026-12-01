@@ -14,6 +14,7 @@ from ...integrations.github.ports import (
     PullRequestReviewRepositoryPort,
 )
 from ...integrations.process.ports import PullRequestVerifierPort
+from ..checks import latest_status_checks
 from ..logging import LoggerPort
 from .course_automation import StudentBranchManager
 
@@ -54,7 +55,7 @@ class PullRequestReviewService:
 
     @staticmethod
     def ci_status(pr: dict) -> bool | None:
-        checks = pr.get("statusCheckRollup") or []
+        checks = latest_status_checks(pr.get("statusCheckRollup") or [])
         failed = {"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "CANCELLED", "ACTION_REQUIRED"}
         if any((check.get("conclusion") or "").upper() in failed for check in checks):
             return False
@@ -71,10 +72,11 @@ class PullRequestReviewService:
     @staticmethod
     def _actions_pending(pr: dict) -> bool:
         pending_states = {"QUEUED", "IN_PROGRESS", "PENDING", "REQUESTED", "WAITING"}
+        checks = latest_status_checks(pr.get("statusCheckRollup") or [])
         return any(
             not check.get("conclusion")
             and (check.get("status") or "").upper() in pending_states
-            for check in pr.get("statusCheckRollup") or []
+            for check in checks
         )
 
     def route_base(self, number: int, current: str, expected: str) -> bool:
@@ -196,7 +198,7 @@ class PullRequestReviewService:
         if status is False:
             failed = [
                 check.get("name") or check.get("workflowName") or "GitHub Actions check"
-                for check in pr.get("statusCheckRollup") or []
+            for check in latest_status_checks(pr.get("statusCheckRollup") or [])
                 if (check.get("conclusion") or "").upper() in {
                     "FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "CANCELLED", "ACTION_REQUIRED"
                 }
