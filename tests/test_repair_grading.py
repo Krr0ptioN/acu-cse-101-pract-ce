@@ -26,6 +26,17 @@ def test_grading_is_needed_when_missing_or_unsuccessful():
     assert not _needs_grading({"statusCheckRollup": [{"workflowName": "Grading", "conclusion": "SUCCESS"}]})
 
 
+def test_recovery_uses_the_latest_grading_attempt():
+    assert not _needs_grading({"statusCheckRollup": [
+        {"name": "grade", "conclusion": "SUCCESS", "completedAt": "2026-12-01T04:16:35Z"},
+        {"name": "grade", "conclusion": "FAILURE", "completedAt": "2026-11-30T21:51:01Z"},
+    ]})
+    assert _needs_grading({"statusCheckRollup": [
+        {"name": "grade", "conclusion": "FAILURE", "completedAt": "2026-12-01T04:16:35Z"},
+        {"name": "grade", "conclusion": "SUCCESS", "completedAt": "2026-11-30T21:51:01Z"},
+    ]})
+
+
 def test_repair_marker_is_unique_and_preserves_visible_body():
     body = "Submission details"
     marked = _toggle_repair_marker(body, nonce=1)
