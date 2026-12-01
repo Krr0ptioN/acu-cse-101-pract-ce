@@ -1,38 +1,27 @@
 name: "ACU CSE 101 TA Review & Grading Action"
-description: "Automated test execution, privacy-compliant PR reporting, and submission branch recording for CSE 101"
-author: "Acıbadem University CSE 101 TA Team"
-
+description: "Compatibility wrapper for older grading workflows."
 inputs:
   github-token:
-    description: "GITHUB_TOKEN or Personal Access Token with PR comment and repo write permissions"
+    description: "GitHub token used by the grading action."
     required: true
+  pull-request-number:
+    description: "Pull request number to grade."
+    required: false
   week:
-    description: "Target week to evaluate (e.g., 'week_01_intro', or 'auto' to detect from PR diff)"
+    description: "Week to grade, or auto to detect it from the pull request."
     required: false
-    default: "auto"
-  python-version:
-    description: "Python version for running tests"
-    required: false
-    default: "3.12"
+    default: auto
   record-submission-branch:
-    description: "Whether to provision the username branch once; existing student branches are never moved"
+    description: "Whether to record the submission branch."
     required: false
     default: "false"
-
-outputs:
-  all-passed:
-    description: "Whether all test cases passed ('true' or 'false')"
-  passed-count:
-    description: "Number of test cases passed"
-  total-count:
-    description: "Total number of test cases evaluated"
-  detected-week:
-    description: "The detected or specified week module"
-
 runs:
-  using: "node24"
-  main: "dist/index.js"
-
-branding:
-  icon: "check-circle"
-  color: "blue"
+  using: composite
+  steps:
+    - name: Run maintained course grading action
+      uses: Krr0ptioN/acu-cse-101-actions@v1
+      with:
+        github-token: ${{ inputs.github-token }}
+        pull-request-number: ${{ inputs.pull-request-number }}
+        week: ${{ inputs.week }}
+        record-submission-branch: ${{ inputs.record-submission-branch }}
