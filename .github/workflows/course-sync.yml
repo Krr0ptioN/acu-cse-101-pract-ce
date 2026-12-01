@@ -3,12 +3,23 @@ name: Sync course and prepare student branches
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/actions/setup-python/**"
+      - ".github/workflows/scripts-ci.yml"
+      - ".github/workflows/daily-submission-review.yml"
+      - ".github/workflows/submission-metadata.yml"
   schedule:
     # GitHub cron uses UTC: Monday 11:30 UTC = 14:30 Europe/Istanbul.
     - cron: "30 11 * * 1"
   workflow_dispatch:
   pull_request_target:
     types: [opened, reopened, edited, synchronize]
+    paths-ignore:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/**"
 
 permissions:
   contents: write
@@ -16,7 +27,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: course-sync-${{ github.repository }}
+  group: course-sync-${{ github.event.pull_request.base.ref || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -30,15 +41,14 @@ jobs:
         with:
           repository: Krr0ptioN/acu-cse-101-pract-ce
           ref: main
+          fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/setup-python
       - name: Configure Git authentication
         env:
           GH_TOKEN: ${{ secrets.COURSE_SYNC_TOKEN || github.token }}
         run: gh auth setup-git
-      - name: Sync forks and route submissions
+      - name: Sync student branches, forks, and submissions
         env:
           GH_TOKEN: ${{ github.token }}
           COURSE_SYNC_TOKEN: ${{ secrets.COURSE_SYNC_TOKEN }}
