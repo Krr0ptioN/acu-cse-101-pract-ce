@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 _GRADING_WORKFLOWS = {
     "main": "grading.yml",
@@ -46,7 +46,7 @@ def _trigger_grading(api, repository: str, pull_request: dict) -> dict:
     current = api.pull_request(repository, number)
     base = current.get("base", {}).get("ref") or current.get("baseRefName")
     workflow = _GRADING_WORKFLOWS["main" if base == "main" else "student"]
-    requested_at = datetime.now(timezone.utc)
+    requested_at = datetime.now(UTC)
     api.dispatch_workflow(
         repository,
         workflow,
@@ -73,7 +73,7 @@ def _wait_for_grading_run(
         )
         for run in result.get("workflow_runs", []):
             path = run.get("path", "").lower()
-            created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+            created = datetime.fromisoformat(run["created_at"])
             if (
                 path.endswith(f"/{workflow}")
                 and created >= requested_at
