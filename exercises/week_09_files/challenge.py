@@ -60,19 +60,19 @@ def safe_read_int(filepath, default=0):
 if __name__=="__main__":
     with open("test.txt", "w", encoding="utf-8") as file:
      file.write("a\nb\nc\n")
-print(count_lines("test.txt"))
+    print(count_lines("test.txt"))
 
-write_numbered_lines("text.txt", ["apple", "banana"])
-print(open("text.txt", encoding="utf-8").read())
+    write_numbered_lines("text.txt", ["apple", "banana"])
+    print(open("text.txt", encoding="utf-8").read())
 
-with open("text.txt", "w", encoding="utf-8") as file:
-     file.write("Hello\nPython 3\n lear python\n")
-print(find_matching_lines("test.txt", "python")) 
+    with open("text.txt", "w", encoding="utf-8") as file:
+         file.write("Hello\nPython 3\n lear python\n")
+    print(find_matching_lines("test.txt", "python")) 
 
-with open("test.txt" , "w", encoding="utf-8") as file:
-    file.write(" 42 \n")  
-print(safe_read_int("test.txt"))
-print(safe_read_int("yok.txt", 5))
+    with open("test.txt" , "w", encoding="utf-8") as file:
+        file.write(" 42 \n")  
+    print(safe_read_int("test.txt"))
+    print(safe_read_int("yok.txt", 5))
 
 
 
