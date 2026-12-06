@@ -11,7 +11,12 @@
 # One notebook costs 20 TL. You buy 3 notebooks.
 # Calculate the total cost and print it labeled "Total cost:".
 # ------------------------------------------------------------------------------
-# TODO: Write your code for Challenge 1 below:
+
+price = 20
+notebooks = 3
+total_cost = price * notebooks
+
+print(f"Total cost: {total_cost}")
 
 
 # ------------------------------------------------------------------------------
@@ -19,7 +24,12 @@
 # A break lasts 5 minutes. Each minute has 60 seconds.
 # Calculate the break's length in seconds and print it labeled "Seconds:".
 # ------------------------------------------------------------------------------
-# TODO: Write your code for Challenge 2 below:
+
+minutes = 5
+seconds_per_minute = 60
+seconds = minutes * seconds_per_minute
+
+print(f"Seconds: {seconds}")
 
 
 # ------------------------------------------------------------------------------
@@ -27,4 +37,7 @@
 # Store "Ada" in a name variable.
 # Use the variable to print "Hello, Ada!".
 # ------------------------------------------------------------------------------
-# TODO: Write your code for Challenge 3 below:
+
+name = "Ada"
+
+print(f"Hello, {name}!")
