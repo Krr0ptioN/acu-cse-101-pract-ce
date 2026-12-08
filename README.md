@@ -105,7 +105,7 @@ customizations outside `/workspaces` may not.
 ## 📅 Course Curriculum & Progressive Weekly Releases
 
 > [!NOTE]
-> **Current Course Progress:** Weeks 01–08 and Midterm I Review are complete. [**Week 09: File Reading, Writing and Exceptions**](exercises/week_09_files/), [**Week 10: Classes, Objects and 2D Geometry**](exercises/week_10_classes_objects/), and [**Week 11: Classes and Functions**](exercises/week_11_classes_functions/) are released with in-class practice and graded challenges. Interactive review slides are accessible via `docs/` or the **Course Tasks → Open Interactive Slides** action.
+> **Current Course Progress:** Weeks 01–08 and Midterm I Review are complete. [**Week 09: File Reading, Writing and Exceptions**](exercises/week_09_files/), [**Week 10: Classes, Objects and 2D Geometry**](exercises/week_10_classes_objects/), [**Week 11: Classes and Functions**](exercises/week_11_classes_functions/), and [**Week 12: Object-Oriented Methods and Operator Overloading**](exercises/week_12_classes_methods/) are released with in-class practice and graded challenges. Interactive review slides are accessible via `docs/` or the **Course Tasks → Open Interactive Slides** action.
 
 Exercises are released progressively week by week. Each week's challenge folder is kept in an independent release module:
 
@@ -120,7 +120,7 @@ Exercises are released progressively week by week. Each week's challenge folder 
 | **09** | [`exercises/week_09_files/`](exercises/week_09_files/) | Ch. 14 | File Reading, Writing and Exceptions | **Released** |
 | **10** | [`exercises/week_10_classes_objects/`](exercises/week_10_classes_objects/) | Ch. 15 | Classes, Objects and 2D Geometry | **Released** |
 | **11** | [`exercises/week_11_classes_functions/`](exercises/week_11_classes_functions/) | Ch. 16 | Classes, Time and Pure Functions | **Released** |
-| **12** | `exercises/week_12_classes_methods/` | Ch. 17 | Object-Oriented Methods & Operator Overloading | *Weekly Release* |
+| **12** | [`exercises/week_12_classes_methods/`](exercises/week_12_classes_methods/) | Ch. 17 | Object-Oriented Methods & Operator Overloading | **Released** |
 | **13** | `exercises/week_13_inheritance/` | Ch. 18 | Inheritance & Card Deck Polymorphism | *Weekly Release* |
 | **14** | *Midterm II Review* | Ch. 11–18 | Comprehensive OOP & Data Structures Review | *In Class* |
 | **15** | *Final Project Prep* | All | Course Synthesis & Final Project | *In Class* |
