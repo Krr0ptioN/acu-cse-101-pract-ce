@@ -19,34 +19,40 @@ class Time:
 # Return a new Time object with the given hour, minute, and second.
 # Example: make_time(1, 2, 3) returns a Time with those three attributes.
 def make_time(hour, minute, second):
-    pass
+    return Time(hour, minute, second)
 
 
 # 2. Pure Functions: Convert Time to Seconds
 # Return the number of seconds represented by time since midnight.
 # Example: time_to_seconds(Time(1, 30, 0)) returns 5400.
 def time_to_seconds(time):
-    pass
+    return time.hour * 3600 + time.minute * 60 + time.second
 
 
 # 3. Pure Functions: Convert Seconds to Time
 # Return a new Time for seconds elapsed since midnight. Wrap after 24 hours.
 # Example: seconds_to_time(90061) returns Time(1, 1, 1).
 def seconds_to_time(seconds):
-    pass
+    day_seconds = seconds % 86400
+    minutes, second = divmod(day_seconds, 60)
+    hour, minute = divmod(minutes, 60)
+    return Time(hour, minute, second)
 
 
 # 4. Pure Functions: Add Times
 # Return a new Time representing t1 plus t2. Do not modify either argument.
 def add_times(t1, t2):
-    pass
+    return seconds_to_time(time_to_seconds(t1) + time_to_seconds(t2))
 
 
 # 5. Modifiers: Increment Time
 # Add seconds to time in place, wrapping at midnight. Return None.
 # Example: increment_time(Time(23, 59, 50), 20) updates it to 00:00:10.
 def increment_time(time, seconds):
-    pass
+    updated = seconds_to_time(time_to_seconds(time) + seconds)
+    time.hour = updated.hour
+    time.minute = updated.minute
+    time.second = updated.second
 
 
 if __name__ == "__main__":
