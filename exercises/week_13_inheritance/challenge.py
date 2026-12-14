@@ -13,24 +13,21 @@ class Card:
         self.rank = rank
 
     def value(self):
-        # TODO: Return the numeric rank of this card.
-        pass
+        return self.rank
 
 
 class FaceCard(Card):
     """A jack, queen, or king, worth ten points."""
 
     def value(self):
-        # TODO: Override Card.value; face cards are worth 10.
-        pass
+        return 10
 
 
 class AceCard(Card):
     """An ace, worth eleven points in this exercise."""
 
     def value(self):
-        # TODO: Override Card.value; an ace is worth 11.
-        pass
+        return 11
 
 
 class Hand:
@@ -40,12 +37,10 @@ class Hand:
         self.cards = list(cards) if cards is not None else []
 
     def add_card(self, card):
-        # TODO: Add card to this hand. Return None.
-        pass
+        self.cards.append(card)
 
     def total_value(self):
-        # TODO: Sum each card's value using its value method.
-        pass
+        return sum(card.value() for card in self.cards)
 
 
 class Deck:
@@ -57,9 +52,18 @@ class Deck:
 
     def __init__(self):
         self.cards = []
-        # TODO: Build all 52 cards. Use FaceCard for face ranks and AceCard
-        # for rank "Ace"; use Card for ranks 2 through 10.
+        for suit in self.SUITS:
+            for rank in self.NUMBER_RANKS:
+                self.cards.append(Card(suit, rank))
+
+            for rank in self.FACE_RANKS:
+                self.cards.append(FaceCard(suit, rank))
+
+            self.cards.append(AceCard(suit, "Ace"))
 
     def deal(self):
-        # TODO: Remove and return one card from the deck, or return None if empty.
-        pass
+        if not self.cards:
+            return None
+
+        return self.cards.pop()
+    
