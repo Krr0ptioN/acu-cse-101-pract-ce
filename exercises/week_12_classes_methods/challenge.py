@@ -16,33 +16,49 @@ class Point:
     # Return the point as "(x, y)". For example, Point(3, 4) becomes "(3, 4)".
     def __str__(self):
         # TODO: Return a readable representation of this point.
-        pass
+        return f"({self.x}, {self.y})"
 
     # Challenge 2 (Instance Methods): Distance
     # Return the Euclidean distance from this point to other.
     def distance_to(self, other):
         # TODO: Calculate and return the distance between the two points.
-        pass
+        if isinstance(other, Point):
+            ox, oy = other.x, other.y
+        else:
+            ox, oy = other
+        return ((self.x - ox) ** 2 + (self.y - oy) ** 2) ** 0.5
+
+
 
     # Challenge 3 (Operator Overloading): Addition
     # Return a new Point that is the coordinate-wise sum.
     # Support another Point or a two-item tuple, such as point + (2, 3).
     def __add__(self, other):
         # TODO: Add coordinates without modifying either operand.
-        pass
+        if isinstance(other, Point):
+            ox, oy = other.x, other.y
+        elif isinstance(other, tuple) and len(other) == 2:
+            ox, oy = other
+        else:
+            return NotImplemented
+        return Point(self.x + ox, self.y + oy)
 
     # Challenge 4 (Operator Overloading): Multiplication
     # For a number, return a scaled Point. For another Point, return the dot
     # product (a number). Unsupported operands should return NotImplemented.
     def __mul__(self, other):
         # TODO: Implement scalar multiplication and the dot product.
-        pass
+        if isinstance(other, (int, float)) and not isinstance(other, bool):
+            return Point(self.x * other, self.y * other)  # type: ignore[arg-type]
+        if isinstance(other, Point):
+            return self.x * other.x + self.y * other.y
+        return NotImplemented
 
     # Support expressions where the number or tuple appears on the left.
     def __radd__(self, other):
         # TODO: Reuse the addition behavior.
-        pass
+        return self.__add__(other)
 
     def __rmul__(self, other):
         # TODO: Reuse the multiplication behavior.
-        pass
+        return self.__mul__(other)
