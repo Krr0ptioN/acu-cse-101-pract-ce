@@ -12,16 +12,14 @@ Keep the function names and parameters unchanged so the tests can call them.
 # Examples: greet("Ada") returns "Hello, Ada!"
 #           greet("Deniz") returns "Hello, Deniz!"
 def greet(name):
-    # TODO: Return the greeting.
-    pass
+    return f"Hello, {name}!"
 
 
 # Challenge 2: Square a Number
 # Return the given number multiplied by itself.
 # Examples: square(4) returns 16; square(7) returns 49.
 def square(number):
-    # TODO: Return the square of number.
-    pass
+    return number * number
 
 
 # Challenge 3: Minutes to Seconds
@@ -30,5 +28,13 @@ def square(number):
 # Examples: minutes_to_seconds(2) returns 120.
 #           minutes_to_seconds(5) returns 300.
 def minutes_to_seconds(minutes):
-    # TODO: Return the duration in seconds.
-    pass
+    return minutes * 60
+
+
+if __name__ == "__main__":
+    print(greet("Ada"))
+    print(greet("Deniz"))
+    print(square(4))
+    print(square(7))
+    print(minutes_to_seconds(2))
+    print(minutes_to_seconds(5))
