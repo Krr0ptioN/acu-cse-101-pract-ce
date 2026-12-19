@@ -13,24 +13,27 @@ class Card:
         self.rank = rank
 
     def value(self):
-        # TODO: Return the numeric rank of this card.
-        pass
+        result = self.rank
+        print(f"{self.rank} of {self.suit}: {result}")
+        return result
 
 
 class FaceCard(Card):
     """A jack, queen, or king, worth ten points."""
 
     def value(self):
-        # TODO: Override Card.value; face cards are worth 10.
-        pass
+        result = 10
+        print(f"{self.rank} of {self.suit}: {result}")
+        return result
 
 
 class AceCard(Card):
     """An ace, worth eleven points in this exercise."""
 
     def value(self):
-        # TODO: Override Card.value; an ace is worth 11.
-        pass
+        result = 11
+        print(f"{self.rank} of {self.suit}: {result}")
+        return result
 
 
 class Hand:
@@ -40,12 +43,14 @@ class Hand:
         self.cards = list(cards) if cards is not None else []
 
     def add_card(self, card):
-        # TODO: Add card to this hand. Return None.
-        pass
+        self.cards.append(card)
+        print(f"Added: {card.rank} of {card.suit}")
+        return None
 
     def total_value(self):
-        # TODO: Sum each card's value using its value method.
-        pass
+        result = sum(card.value() for card in self.cards)
+        print(f"Total value: {result}")
+        return result
 
 
 class Deck:
@@ -57,9 +62,29 @@ class Deck:
 
     def __init__(self):
         self.cards = []
-        # TODO: Build all 52 cards. Use FaceCard for face ranks and AceCard
-        # for rank "Ace"; use Card for ranks 2 through 10.
+        for suit in self.SUITS:
+            for rank in self.NUMBER_RANKS:
+                self.cards.append(Card(suit, rank))
+            for rank in self.FACE_RANKS:
+                self.cards.append(FaceCard(suit, rank))
+            self.cards.append(AceCard(suit, "Ace"))
+        print(f"Deck created with {len(self.cards)} cards")
 
     def deal(self):
-        # TODO: Remove and return one card from the deck, or return None if empty.
-        pass
+        if not self.cards:
+            print("Deck is empty: None")
+            return None
+        card = self.cards.pop()
+        print(f"Dealt: {card.rank} of {card.suit}")
+        return card
+
+
+# Вызовы для проверки и отображения результата
+deck = Deck()
+hand = Hand()
+
+hand.add_card(deck.deal())  # Ace of Spades (11)
+hand.add_card(deck.deal())  # King of Spades (10)
+hand.add_card(Card("Hearts", 7))  # 7 of Hearts (7)
+
+_ = hand.total_value()
