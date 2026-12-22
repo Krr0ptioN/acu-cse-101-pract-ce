@@ -13,23 +13,25 @@ class Point:
 
     # 1. Instance Methods: Distance from the Origin
     def distance_from_origin(self):
-        # TODO: Return the distance from this point to (0, 0).
-        pass
+
+        return (self.x**2 + self.y**2)**0.5
 
     # 2. Modifiers: Move a Point
     def move(self, dx, dy):
-        # TODO: Shift this point in place and return None.
-        pass
+
+        self.x += dx
+        self.y += dy
+        return None
 
     # 3. String Methods: Display a Point
     def __str__(self):
-        # TODO: Return this point as "(x, y)".
-        pass
+
+        return f"({self.x}, {self.y})"
 
     # 4. Operator Overloading: Add Points
     def __add__(self, other):
-        # TODO: Return a new Point with summed coordinates.
-        pass
+
+        return Point(self.x + other.x, self.y + other.y)
 
 
 if __name__ == "__main__":
