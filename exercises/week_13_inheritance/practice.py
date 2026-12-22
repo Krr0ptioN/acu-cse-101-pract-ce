@@ -13,11 +13,11 @@ class Card:
 
     def value(self):
         # 1. Base Classes: Return the rank of a numbered card.
-        pass
+        return self.rank
 
     def __str__(self):
         # 2. Inherited Methods: Return a readable card label.
-        pass
+        return f"{self.rank} of {self.suit}"
 
 
 class FaceCard(Card):
@@ -25,7 +25,7 @@ class FaceCard(Card):
 
     def value(self):
         # 3. Overriding Methods: Return 10 for a face card.
-        pass
+        return 10
 
 
 class Hand:
@@ -36,11 +36,11 @@ class Hand:
 
     def add_card(self, card):
         # 4. Composition: Add a card to the hand.
-        pass
+        self.cards.append(card)
 
     def total_value(self):
         # 5. Polymorphism: Add up values without checking each card's class.
-        pass
+        return sum(card.value() for card in self.cards)
 
 
 if __name__ == "__main__":
