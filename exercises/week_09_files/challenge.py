@@ -12,7 +12,8 @@ Keep names and parameters unchanged so the automated tests can call them.
 # Example: a file containing "a\nb\nc\n" returns 3
 def count_lines(filepath):
     # TODO: Open filepath and return the total number of lines
-    pass
+    with open(filepath, "r", encoding="utf-8") as f:
+        return sum(1 for _ in f)
 
 
 # Challenge 2 (File Writing): Write Numbered Lines
@@ -23,7 +24,9 @@ def count_lines(filepath):
 #   2. banana
 def write_numbered_lines(filepath, lines):
     # TODO: Write numbered lines to filepath
-    pass
+    with open(filepath, "w", encoding="utf-8") as f:
+        for i, text in enumerate(lines, start=1):
+            f.write(f"{i}. {text}\n")
 
 
 # Challenge 3 (Searching Files): Find Matching Lines
@@ -34,7 +37,13 @@ def write_numbered_lines(filepath, lines):
 #          returns ["Python 3", "learn python"]
 def find_matching_lines(filepath, keyword):
     # TODO: Return matching lines stripped of trailing newlines
-    pass
+    matches = []
+    with open(filepath, "r", encoding="utf-8") as f:
+        for line in f:
+            clean_line = line.rstrip("\r\n")
+            if keyword.lower() in clean_line.lower():
+                matches.append(clean_line)
+    return matches
 
 
 # Challenge 4 (Exception Handling): Safe Read Integer
@@ -46,4 +55,20 @@ def find_matching_lines(filepath, keyword):
 #           file containing "hello" returns default
 def safe_read_int(filepath, default=0):
     # TODO: Safely read and parse an integer from filepath
-    pass
+    try:
+        with open(filepath, "r", encoding="utf-8") as f:
+            return int(f.read().strip())
+    except (FileNotFoundError, ValueError):
+        return default
+
+
+if __name__ == "__main__":
+    import os
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        test_file = os.path.join(tmpdir, "sample.txt")
+        write_numbered_lines(test_file, ["Hello", "Python 3", "learn python"])
+        print("Line count:", count_lines(test_file))
+        print("Matches:", find_matching_lines(test_file, "python"))
+        print("Safe int (missing):", safe_read_int("olmayan_dosya.txt", default=-1))
