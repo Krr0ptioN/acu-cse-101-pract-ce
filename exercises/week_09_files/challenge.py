@@ -12,7 +12,13 @@ Keep names and parameters unchanged so the automated tests can call them.
 # Example: a file containing "a\nb\nc\n" returns 3
 def count_lines(filepath):
     # TODO: Open filepath and return the total number of lines
-    pass
+    count = 0
+
+    with open(filepath, "r", encoding="utf-8") as file:
+        for line in file:
+            count += 1
+
+    return count
 
 
 # Challenge 2 (File Writing): Write Numbered Lines
@@ -23,7 +29,12 @@ def count_lines(filepath):
 #   2. banana
 def write_numbered_lines(filepath, lines):
     # TODO: Write numbered lines to filepath
-    pass
+    with open(filepath, "w", encoding="utf-8") as file:
+        number = 1
+
+        for line in lines:
+            file.write(f"{number}. {line}\n")
+            number += 1
 
 
 # Challenge 3 (Searching Files): Find Matching Lines
@@ -34,7 +45,14 @@ def write_numbered_lines(filepath, lines):
 #          returns ["Python 3", "learn python"]
 def find_matching_lines(filepath, keyword):
     # TODO: Return matching lines stripped of trailing newlines
-    pass
+    matches = []
+
+    with open(filepath, "r", encoding="utf-8") as file:
+        for line in file:
+            if keyword.lower() in line.lower():
+                matches.append(line.rstrip("\n"))
+
+    return matches
 
 
 # Challenge 4 (Exception Handling): Safe Read Integer
@@ -46,4 +64,10 @@ def find_matching_lines(filepath, keyword):
 #           file containing "hello" returns default
 def safe_read_int(filepath, default=0):
     # TODO: Safely read and parse an integer from filepath
-    pass
+    try:
+        with open(filepath, "r", encoding="utf-8") as file:
+            content = file.read().strip()
+            return int(content)
+
+    except (FileNotFoundError, ValueError):
+        return default
