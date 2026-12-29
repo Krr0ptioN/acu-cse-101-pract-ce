@@ -11,8 +11,11 @@ Keep names and parameters unchanged so the automated tests can call them.
 # Return 0 for an empty file.
 # Example: a file containing "a\nb\nc\n" returns 3
 def count_lines(filepath):
-    # TODO: Open filepath and return the total number of lines
-    pass
+    count = 0
+    with open(filepath, "r", encoding="utf-8") as file:
+        for line in file:
+            count += 1
+    return count
 
 
 # Challenge 2 (File Writing): Write Numbered Lines
@@ -22,8 +25,9 @@ def count_lines(filepath):
 #   1. apple
 #   2. banana
 def write_numbered_lines(filepath, lines):
-    # TODO: Write numbered lines to filepath
-    pass
+    with open(filepath, "w", encoding="utf-8", newline="\n") as file:
+        for number, text in enumerate(lines, start=1):
+            file.write(f"{number}. {text}\n")
 
 
 # Challenge 3 (Searching Files): Find Matching Lines
@@ -33,9 +37,13 @@ def write_numbered_lines(filepath, lines):
 # Example: searching "python" in ["Hello\n", "Python 3\n", "learn python\n"]
 #          returns ["Python 3", "learn python"]
 def find_matching_lines(filepath, keyword):
-    # TODO: Return matching lines stripped of trailing newlines
-    pass
-
+    matches = []
+    search_term = keyword.casefold()
+    with open(filepath, "r", encoding="utf-8") as file:
+        for line in file:
+            if search_term in line.casefold():
+                matches.append(line.rstrip("\n"))
+    return matches
 
 # Challenge 4 (Exception Handling): Safe Read Integer
 # Read the text from filepath (UTF-8), strip whitespace, and return it as an int.
@@ -45,5 +53,9 @@ def find_matching_lines(filepath, keyword):
 #           missing file returns default
 #           file containing "hello" returns default
 def safe_read_int(filepath, default=0):
-    # TODO: Safely read and parse an integer from filepath
-    pass
+    try:
+        with open(filepath, "r", encoding="utf-8") as file:
+            text = file.read().strip()
+        return int(text)
+    except (FileNotFoundError, ValueError):
+        return default
